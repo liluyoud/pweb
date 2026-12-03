@@ -39,6 +39,12 @@ export const sortearDupla = (grupoId: number) =>
   pedir<PainelProfessor>("/app/professor/dupla", "PUT", { grupoId });
 export const atualizarAvaliacao = (grupoId: number, acao: AcaoAvaliacao) =>
   pedir<PainelProfessor>("/app/professor/avaliacao/acoes", "PUT", { grupoId, ...acao });
+export const lancarNotaPitch = (grupoId: number, nota: number) =>
+  pedir<PainelProfessor>("/app/professor/avaliacao/pitch", "PUT", { grupoId, nota });
+export const lancarNotaOral = (grupoId: number, rodadaId: number, alvo: "dupla" | "voluntario", nota: number) =>
+  pedir<PainelProfessor>("/app/professor/avaliacao/nota-oral", "PUT", { grupoId, rodadaId, alvo, nota });
+export const reiniciarAvaliacao = (confirmacao: string) =>
+  pedir<PainelProfessor>("/app/professor/avaliacao/reinicio", "PUT", { confirmacao });
 
 export async function importarAlunos(arquivo: File) {
   if (arquivo.size > LIMITE_ARQUIVO_ALUNOS) throw new ErroDaApi("O arquivo de alunos deve ter no máximo 1 MiB.", 413);

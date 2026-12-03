@@ -120,3 +120,48 @@ test("o professor tem uma página para importar alunos por arquivo Markdown", ()
   expect(html).toContain("DD/MM/AAAA");
   expect(html).toContain("permanecem cadastrados");
 });
+
+test("a avaliação mostra a nota do projeto e o campo do pitch; o aluno vê notas e questões depois de finalizar", async () => {
+  const { ResultadoDaAvaliacao } = await import("./resultado");
+  const trabalho = {
+    github: "https://github.com/turma/dois", nota: 8.5, maximo: 10, observacoes: "Falta `README`.",
+    criterios: [{ nome: "Documentação", maximo: 2, nota: 1.5 }],
+  };
+  const emAvaliacao = { ...painel, avaliacaoAlunos: { ...painel.avaliacaoAlunos!, trabalho, notaPitch: null } };
+  const tela = renderizar("#professor/avaliacao/2", emAvaliacao);
+  expect(tela).toContain("Notas do grupo");
+  expect(tela).toContain("<strong>8,5</strong> de 10 pontos");
+  expect(tela).toContain("<code>README</code>");
+  expect(tela).not.toContain('id="nota-pitch"'); // sem aoSalvarPitch, só leitura
+
+  const aluno = renderToStaticMarkup(<ResultadoDaAvaliacao nomeGrupo="Grupo dois" resultado={{
+    grupoId: 2, notaPitch: 10.5, minhaNotaOral: 16, trabalho,
+    questoes: [{ numero: 3, tarefa: "Troque o título", principal: "Ana", assistente: "Bruno", voluntario: null }],
+  }} />);
+  expect(aluno).toContain("Resultado da avaliação · Grupo dois");
+  expect(aluno).toContain("<strong>10,5</strong> de 12 pontos");
+  expect(aluno).toContain("<strong>16</strong> de 20 pontos");
+  expect(aluno).toContain("<strong>35</strong> de 42 pontos");
+  expect(aluno).toContain("Troque o título");
+  expect(aluno).toContain("Principal: Ana · Assistente: Bruno");
+});
+
+test("o relatório de notas lista os alunos e exporta CSV para o Excel", async () => {
+  const { gerarCsv } = await import("./relatorio");
+  const linhas = [
+    { matricula: "1", nome: "Ana; \"Aninha\"", grupoId: 2, grupo: "Grupo dois", situacao: "concluida" as const,
+      notaPitch: 10.5, notaProjeto: 9, notaOral: 15.25, total: 34.75 },
+    { matricula: "2", nome: "Bruno", grupoId: null, grupo: null, situacao: "sem_grupo" as const,
+      notaPitch: null, notaProjeto: null, notaOral: null, total: null },
+  ];
+  expect(gerarCsv(linhas)).toBe("﻿" + [
+    "Matrícula;Nome;Grupo;Situação;Pitch (12);Projeto (10);Prova oral (20);Total (42)",
+    '1;"Ana; ""Aninha""";02 - Grupo dois;Avaliado;10,5;9;15,25;34,75',
+    "2;Bruno;;Sem grupo;;;;",
+  ].join("\r\n") + "\r\n");
+
+  const tela = renderizar("#professor/relatorio", { ...painel, relatorio: linhas });
+  expect(tela).toContain("Relatório de notas");
+  expect(tela).toContain("Exportar CSV");
+  expect(tela).toContain("<strong>34,75</strong>");
+});

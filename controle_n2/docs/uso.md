@@ -32,7 +32,7 @@ Use o endereço da página do repositório, sem caminho de arquivo, parâmetros 
 
 ## 3. Grupos e repositórios do professor
 
-O painel oferece três páginas no menu: **Grupos e repositórios**, **Auditoria** e **Alunos sem grupo**. O botão de atualização consulta novamente os dados. O envio de link por outra sessão aparece depois dessa atualização ou do recarregamento da página.
+O painel oferece as páginas **Grupos e repositórios**, **Relatório de notas**, **Auditoria**, **Alunos sem grupo**, **Importar alunos** e **Reiniciar avaliação**. O botão de atualização consulta novamente os dados. O envio de link por outra sessão aparece depois dessa atualização ou do recarregamento da página.
 
 | Estado do cartão | Indicação e ações |
 | --- | --- |
@@ -51,7 +51,23 @@ O início exige o grupo sorteado, pelo menos um integrante e link do GitHub envi
 
 **Iniciar avaliação** abre a tela do grupo. A barra lateral lista as matrículas e nomes registrados naquele momento. Essa lista continua associada à avaliação mesmo se alguém trocar de grupo depois.
 
+### Notas do grupo
+
+No topo da tela de avaliação, o cartão **Notas do grupo** mostra a nota do projeto no GitHub, com os critérios e as observações lidos de `docs/avaliacao.md` ao iniciar o servidor. Ao lado, o professor lança a **nota do pitch** (de 0 a 12) e clica em **Salvar nota do pitch**. A nota pode ser corrigida enquanto o grupo estiver em avaliação. Ao finalizar o grupo sem a nota do pitch, o sistema avisa na confirmação.
+
 Clique em **Escolher dupla** para sortear principal e assistente entre os disponíveis. Eles são pessoas diferentes; se sobrar apenas uma, ela responde sozinha. A dupla ativa é salva para retomar a avaliação após entrar novamente.
+
+Junto com a dupla, o sistema sorteia uma **questão** do banco do grupo que ainda não foi usada naquela avaliação e a mostra em destaque. O bloco **Onde alterar (professor)** fica recolhido e indica o arquivo da resposta. Se todas as questões do grupo já tiverem saído, elas podem se repetir.
+
+### Notas da prova oral
+
+Em cada rodada, o professor lança a **nota da dupla** (0 a 20), que vale para o principal e o assistente. Quando um integrante é chamado, aparece um campo próprio para a nota dele. As notas podem ser lançadas ou corrigidas, também nas duplas já finalizadas, enquanto o grupo estiver em avaliação. A lista de integrantes mostra a nota de cada pessoa ao lado da matrícula. Depois da finalização, cada aluno vê **somente a própria nota** da prova oral; as notas dos colegas são vistas apenas pelo professor.
+
+### Banco de questões criptografado
+
+As questões ficam em `docs/questoes.md`, que não é versionado. Depois de editá-lo, rode `bun run questoes:cifrar`. O comando gera `docs/questoes-cripto.md`, cifrado com AES-256-GCM usando uma chave derivada da `APP_KEY`. Esse arquivo pode ser enviado ao GitHub: sem a `APP_KEY`, os alunos não conseguem lê-lo. Ao iniciar, o servidor decifra o arquivo; se a `APP_KEY` for diferente da usada na cifragem, ele não inicia e mostra o motivo. Sem o arquivo, as duplas são sorteadas sem questão.
+
+O formato esperado em `docs/questoes.md` é uma seção `## Grupo N` por grupo, com uma tabela `| # | Tarefa | Onde |`.
 
 ### As três opções
 
@@ -79,11 +95,23 @@ Use **Escolher dupla** para continuar. O sorteio exclui quem já participou. Se 
 
 É possível finalizar durante uma rodada ou entre rodadas, depois de registrar pelo menos uma. O professor confirma **Finalizar avaliação do grupo** e retorna para **Grupos e repositórios**. O cartão passa a verde com ✓ e **Grupo finalizado**.
 
+Depois da finalização, cada aluno avaliado no grupo vê no próprio painel o **Resultado da avaliação**: a nota do pitch, a nota do projeto com critérios e observações, a própria nota da prova oral, a soma das três (de 42 pontos) e as questões feitas a cada dupla, sem a indicação de onde alterar. A lista de integrantes considerada é a registrada no início da avaliação.
+
 Use **Visualizar avaliação** para consultar o histórico. A consulta preserva os checks de quem participou e não oferece sorteios ou alterações. Também pode ser aberta enquanto outro grupo está em avaliação.
 
 O sistema não exige participação de todos para aceitar o encerramento; cabe ao professor seguir os [critérios da atividade](criterios-de-avaliacao.md). Pessoas sem rodada finalizada ficam sem check. O lançamento de notas numéricas é externo à aplicação atual.
 
 Para continuar as apresentações, clique em **Escolher grupo** no painel. Os concluídos ficam fora dos próximos sorteios.
+
+### Reiniciar toda a avaliação
+
+A página **Reiniciar avaliação**, no menu do professor, serve para começar a avaliação real depois de ensaios. Ela mostra o que será apagado (grupo sorteado ou em avaliação, grupos finalizados e duplas registradas). Digite **REINICIAR** e confirme. O sistema volta para **Grupos e repositórios** sem nenhum grupo sorteado ou finalizado; clique em **Escolher grupo** para sortear o 1º grupo e siga normalmente.
+
+Alunos, integrantes dos grupos, links do GitHub e auditoria são mantidos. **As notas do pitch e da prova oral são apagadas**; exporte o relatório de notas antes. A operação não pode ser desfeita.
+
+### Relatório de notas
+
+A página **Relatório de notas** lista todos os alunos, ordenados por grupo e nome, com matrícula, grupo, situação (sem grupo, não avaliado, em avaliação ou avaliado), pitch, projeto, prova oral e total (de 42). O grupo considerado é o da avaliação; antes dela, o grupo atual. O total soma as notas já lançadas. **Exportar CSV** baixa o arquivo `relatorio-notas-AAAA-MM-DD.csv`, com separador `;` e vírgula decimal, pronto para abrir no Excel.
 
 ## 5. Auditoria
 

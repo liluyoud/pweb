@@ -196,6 +196,25 @@ test("o aluno entra, consulta todos os projetos e troca de grupo sem ultrapassar
     }
     const novaConsulta = await (await pedir("painel", "GET", undefined, cookieProfessor)).json();
     expect(novaConsulta.avaliacaoAlunos.dupla).toEqual(dupla);
+    const rotaPitch = "/app/professor/avaliacao/pitch";
+    expect((await pedir(rotaPitch, "PUT", { grupoId: sorteado.grupoId, nota: 10 }, integranteDois)).status).toBe(403);
+    expect((await pedir(rotaPitch, "PUT", { grupoId: sorteado.grupoId, nota: 12.5 }, cookieProfessor)).status).toBe(400);
+    expect((await pedir(rotaPitch, "PUT", { grupoId: 2, nota: 10 }, cookieProfessor)).status).toBe(409);
+    const pitch = await pedir(rotaPitch, "PUT", { grupoId: sorteado.grupoId, nota: 10.5 }, cookieProfessor);
+    expect(pitch.status).toBe(200);
+    expect((await pitch.json()).avaliacaoAlunos.notaPitch).toBe(10.5);
+    expect((await (await pedir("painel", "GET", undefined, integranteDois)).json()).resultado).toBeNull();
+    const rotaNota = "/app/professor/avaliacao/nota-oral";
+    const notaDaDupla = { grupoId: sorteado.grupoId, rodadaId: dupla.id, alvo: "dupla", nota: 15.5 };
+    expect((await pedir(rotaNota, "PUT", notaDaDupla, integranteDois)).status).toBe(403);
+    expect((await pedir(rotaNota, "PUT", { ...notaDaDupla, nota: 21 }, cookieProfessor)).status).toBe(400);
+    expect((await pedir(rotaNota, "PUT", { ...notaDaDupla, alvo: "outro" }, cookieProfessor)).status).toBe(400);
+    expect((await pedir(rotaNota, "PUT", { ...notaDaDupla, alvo: "voluntario" }, cookieProfessor)).status).toBe(409);
+    expect((await pedir(rotaNota, "PUT", { ...notaDaDupla, rodadaId: dupla.id + 1 }, cookieProfessor)).status).toBe(409);
+    const nota = await pedir(rotaNota, "PUT", notaDaDupla, cookieProfessor);
+    expect(nota.status).toBe(200);
+    expect((await nota.json()).avaliacaoAlunos.dupla).toEqual({ ...dupla, notaDupla: 15.5 });
+    dupla.notaDupla = 15.5;
     const fim = await pedir("/app/professor/avaliacao/acoes", "PUT", {
       grupoId: sorteado.grupoId, tipo: "finalizar-avaliacao", rodadaId: dupla.id,
     }, cookieProfessor);
@@ -207,6 +226,15 @@ test("o aluno entra, consulta todos os projetos e troca de grupo sem ultrapassar
     expect(finalizado.avaliacoesConcluidas[0]).toMatchObject({
       grupoId: sorteado.grupoId, dupla: null, rodadasFinalizadas: [{ ...dupla, finalizada: true }],
     });
+    expect((await pedir(rotaPitch, "PUT", { grupoId: sorteado.grupoId, nota: 5 }, cookieProfessor)).status).toBe(409);
+    expect((await pedir(rotaNota, "PUT", notaDaDupla, cookieProfessor)).status).toBe(409);
+    const resultadoDoAluno = (await (await pedir("painel", "GET", undefined, integranteDois)).json()).resultado;
+    const integranteDoisNaDupla = [dupla.principal.matricula, dupla.assistente?.matricula].includes("2");
+    expect(resultadoDoAluno).toEqual({
+      grupoId: sorteado.grupoId, notaPitch: 10.5, minhaNotaOral: integranteDoisNaDupla ? 15.5 : null,
+      trabalho: null, questoes: [],
+    });
+    expect((await (await pedir("painel", "GET", undefined, novaSessao)).json()).resultado).toBeNull();
     const consultaFinalizada = await (await pedir("painel", "GET", undefined, cookieProfessor)).json();
     expect(consultaFinalizada.avaliacoesConcluidas).toEqual(finalizado.avaliacoesConcluidas);
     expect((await pedir("/app/professor/avaliacao", "PUT", { grupoId: sorteado.grupoId }, cookieProfessor)).status).toBe(409);
@@ -219,6 +247,15 @@ test("o aluno entra, consulta todos os projetos e troca de grupo sem ultrapassar
     const proximoSorteio = await pedir("/app/professor/sorteio", "PUT", undefined, cookieProfessor);
     expect(proximoSorteio.status).toBe(200);
     expect((await proximoSorteio.json()).avaliacaoAtual.grupoId).toBe(3);
+    const rotaReinicio = "/app/professor/avaliacao/reinicio";
+    expect((await pedir(rotaReinicio, "PUT", { confirmacao: "REINICIAR" }, novaSessao)).status).toBe(403);
+    expect((await pedir(rotaReinicio, "PUT", { confirmacao: "sim" }, cookieProfessor)).status).toBe(400);
+    const reinicio = await pedir(rotaReinicio, "PUT", { confirmacao: "REINICIAR" }, cookieProfessor);
+    expect(reinicio.status).toBe(200);
+    const reiniciado = await reinicio.json();
+    expect(reiniciado.avaliacaoAtual).toBeNull();
+    expect(reiniciado.avaliacoesConcluidas).toEqual([]);
+    expect(reiniciado.grupos.filter(({ repositorioGithub }: { repositorioGithub: string | null }) => repositorioGithub)).not.toHaveLength(0);
   } finally {
     servidor.stop(true);
     banco.fechar();
@@ -373,5 +410,175 @@ test("a escolha, o link e a auditoria persistem e as alterações são revertida
   } finally {
     if (Bun.file(caminho).size) unlinkSync(caminho);
     rmdirSync(pasta);
+  }
+});
+
+test("reiniciar a avaliação apaga sorteio, rodadas e conclusões, mantendo grupos, links e auditoria", () => {
+  const banco = abrirBanco(":memory:");
+  const alunos = new Set(["001", "002"]);
+  const grupos = new Set([1, 2]);
+  try {
+    banco.escolher("001", 1, 10);
+    banco.escolher("002", 2, 10);
+    banco.salvarRepositorio("001", 1, "https://github.com/turma/um");
+    banco.salvarRepositorio("002", 2, "https://github.com/turma/dois");
+    for (let grupo = 0; grupo < 2; grupo++) {
+      expect(banco.sortearGrupo(grupos, alunos)).toBe(true);
+      const { grupoId } = banco.avaliacaoAtual()!;
+      expect(banco.iniciarAvaliacao(grupoId, alunos)).toBe(true);
+      expect(banco.sortearDupla(grupoId, alunos)).toBe(true);
+      if (grupo === 0) {
+        const rodadaId = banco.duplaDaAvaliacao(grupoId)!.id;
+        expect(banco.atualizarAvaliacao(grupoId, { tipo: "finalizar-avaliacao", rodadaId }, alunos)).toBe(true);
+      }
+    }
+    expect(banco.avaliacoesConcluidas()).toHaveLength(1);
+    expect(banco.avaliacaoAtual()?.estado).toBe("em_avaliacao");
+
+    banco.reiniciarAvaliacao();
+    expect(banco.avaliacaoAtual()).toBeNull();
+    expect(banco.avaliacoesConcluidas()).toEqual([]);
+    expect(banco.rodadasDaAvaliacao(1)).toEqual([]);
+    expect(banco.rodadasDaAvaliacao(2)).toEqual([]);
+    expect(banco.grupoAtual("001")).toBe(1);
+    expect(banco.listarRepositorios().size).toBe(2);
+    expect(banco.listarAuditoria()).toHaveLength(4);
+
+    expect(banco.sortearGrupo(grupos, alunos)).toBe(true);
+    expect(banco.avaliacaoAtual()?.estado).toBe("sorteado");
+  } finally {
+    banco.fechar();
+  }
+});
+
+test("as questões são cifradas com a APP_KEY, lidas por grupo e sorteadas sem repetir", async () => {
+  const { cifrarQuestoes, decifrarQuestoes, lerQuestoes } = await import("./questoes");
+  const chave = "a".repeat(64);
+  const texto = [
+    "# Banco", "", "## Grupo 1 — Teste", "", "| # | Tarefa | Onde |", "| --- | --- | --- |",
+    "| 1 | Troque o título | `App.tsx` |", "| 2 | Mude a cor | `estilos.css` |", "",
+    "## Grupo 02 — Outro", "| 1 | Ordene a lista | `rotas.ts` |",
+  ].join("\n");
+  const cifrado = cifrarQuestoes(texto, chave);
+  expect(cifrado).not.toContain("Troque o título");
+  expect(decifrarQuestoes(cifrado, chave)).toBe(texto);
+  expect(() => decifrarQuestoes(cifrado, "b".repeat(64))).toThrow("APP_KEY");
+
+  const questoes = lerQuestoes(texto);
+  expect(questoes.get(1)).toEqual([
+    { numero: 1, tarefa: "Troque o título", onde: "`App.tsx`" },
+    { numero: 2, tarefa: "Mude a cor", onde: "`estilos.css`" },
+  ]);
+  expect(questoes.get(2)).toHaveLength(1);
+
+  const banco = abrirBanco(":memory:");
+  const alunos = new Set(["001", "002", "003", "004"]);
+  try {
+    for (const matricula of alunos) banco.escolher(matricula, 1, 10);
+    banco.salvarRepositorio("001", 1, "https://github.com/turma/um");
+    expect(banco.sortearGrupo(new Set([1]), alunos)).toBe(true);
+    expect(banco.iniciarAvaliacao(1, alunos)).toBe(true);
+    const sorteadas: (number | null)[] = [];
+    for (let rodada = 0; rodada < 2; rodada++) {
+      expect(banco.sortearDupla(1, alunos, 2)).toBe(true);
+      const dupla = banco.duplaDaAvaliacao(1)!;
+      sorteadas.push(dupla.questao);
+      expect(banco.atualizarAvaliacao(1, { tipo: "finalizar-dupla", rodadaId: dupla.id }, alunos)).toBe(true);
+    }
+    expect(sorteadas.sort()).toEqual([1, 2]);
+  } finally {
+    banco.fechar();
+  }
+});
+
+test("lê as notas dos trabalhos de docs/avaliacao.md", async () => {
+  const { lerNotasTrabalhos } = await import("./notas-trabalhos");
+  const notas = lerNotasTrabalhos([
+    "# Avaliação", "> nota", "", "# Grupo 1", "**Github:** https://github.com/turma/um", "",
+    "- Funcionalidades do enunciado (3): 2,5", "- Documentação (2):", "",
+    "**Nota do Trabalho (10):** 8,5", "", "**Observações:** usa **SQLite** e `bun`.", "",
+    "# Grupo 2", "**Nota do Trabalho (10):**",
+  ].join("\n"));
+  expect(notas.get(1)).toEqual({
+    github: "https://github.com/turma/um", nota: 8.5, maximo: 10,
+    criterios: [{ nome: "Funcionalidades do enunciado", maximo: 3, nota: 2.5 }, { nome: "Documentação", maximo: 2, nota: null }],
+    observacoes: "usa SQLite e `bun`.",
+  });
+  expect(notas.get(2)?.nota).toBeNull();
+
+  const reais = lerNotasTrabalhos(await Bun.file(new URL("../../docs/avaliacao.md", import.meta.url)).text());
+  for (const [grupo, { nota, criterios }] of reais) {
+    expect(criterios).toHaveLength(5);
+    // A nota final precisa ser a soma dos critérios.
+    expect(nota, "Grupo " + grupo).toBe(criterios.reduce((soma, { nota }) => soma + (nota ?? 0), 0));
+  }
+});
+
+test("as notas da prova oral ficam na rodada e o resultado do aluno não as expõe", async () => {
+  const banco = abrirBanco(":memory:");
+  const alunos = new Map([["1", { nome: "Ana", nascimento: "2000-01-01" }], ["2", { nome: "Bruno", nascimento: "2000-01-01" }],
+    ["3", { nome: "Carla", nascimento: "2000-01-01" }]]);
+  const projetos = [{ id: 1, nome: "Grupo um", titulo: "Projeto", descricao: "", detalhes: [] }];
+  const questoes = new Map([[1, [{ numero: 1, tarefa: "Troque o título", onde: "`App.tsx`" }]]]);
+  const configuracao = { appKey: "c".repeat(64), professor: { matricula: "999", nascimento: "1980-01-01" } };
+  try {
+    const trabalho = { github: null, nota: 8.5, maximo: 10, criterios: [], observacoes: "" };
+    const rotas = criarApi(alunos, projetos, banco, configuracao, questoes, new Map([[1, trabalho]]));
+    const matriculas = new Set(alunos.keys());
+    for (const matricula of matriculas) banco.escolher(matricula, 1, 10);
+    banco.salvarRepositorio("1", 1, "https://github.com/turma/um");
+    banco.sortearGrupo(new Set([1]), matriculas);
+    banco.iniciarAvaliacao(1, matriculas);
+    banco.sortearDupla(1, matriculas, 1);
+    const rodada = banco.duplaDaAvaliacao(1)!;
+    expect(banco.registrarNotaRodada(1, rodada.id, "voluntario", 10)).toBe(false);
+    const [voluntario] = [...matriculas].filter((m) => m !== rodada.principal && m !== rodada.assistente);
+    banco.atualizarAvaliacao(1, { tipo: "abrir-pergunta", rodadaId: rodada.id }, matriculas);
+    banco.atualizarAvaliacao(1, { tipo: "escolher-voluntario", rodadaId: rodada.id, matricula: voluntario }, matriculas);
+    expect(banco.registrarNotaRodada(1, rodada.id, "dupla", 12)).toBe(true);
+    expect(banco.registrarNotaRodada(1, rodada.id, "voluntario", 18)).toBe(true);
+    expect(banco.duplaDaAvaliacao(1)).toMatchObject({ nota_dupla: 12, nota_voluntario: 18 });
+    expect(banco.registrarNotaPitch(1, 11)).toBe(true);
+    banco.atualizarAvaliacao(1, { tipo: "finalizar-avaliacao", rodadaId: rodada.id }, matriculas);
+    expect(banco.registrarNotaRodada(1, rodada.id, "dupla", 5)).toBe(false);
+
+    // O painel do aluno é montado pela API: cada um recebe só a própria nota oral.
+    const servidor = Bun.serve({ hostname: "127.0.0.1", port: 0, routes: rotas });
+    const painelDe = async (matricula: string) => (await fetch(new URL("/api/sessao", servidor.url), {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ matricula, nascimento: "2000-01-01" }),
+    })).json();
+    try {
+      const painel = await painelDe(voluntario);
+      expect(painel.resultado.minhaNotaOral).toBe(18);
+      expect(JSON.stringify(painel)).not.toContain("12");
+      expect((await painelDe(rodada.principal)).resultado.minhaNotaOral).toBe(12);
+      const doAssistente = await painelDe(rodada.assistente!);
+      expect(doAssistente.resultado.minhaNotaOral).toBe(12);
+      expect(JSON.stringify(doAssistente)).not.toContain("18");
+
+      // O relatório do professor traz uma linha por aluno, com as notas lançadas.
+      const login = await fetch(new URL("/api/sessao", servidor.url), {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ matricula: "999", nascimento: "1980-01-01" }),
+      });
+      const { relatorio } = await login.json();
+      const linha = (matricula: string) => relatorio.find((item: { matricula: string }) => item.matricula === matricula);
+      expect(relatorio).toHaveLength(3);
+      expect(linha(voluntario)).toEqual({
+        matricula: voluntario, nome: alunos.get(voluntario)!.nome, grupoId: 1, grupo: "Grupo um", situacao: "concluida",
+        notaPitch: 11, notaProjeto: 8.5, notaOral: 18, total: 37.5,
+      });
+      expect(linha(rodada.principal)).toMatchObject({ notaOral: 12, total: 31.5 });
+      expect(painel.resultado.questoes).toEqual([{
+        numero: 1, tarefa: "Troque o título", principal: alunos.get(rodada.principal)!.nome,
+        assistente: alunos.get(rodada.assistente!)!.nome, voluntario: alunos.get(voluntario)!.nome,
+      }]);
+      expect(JSON.stringify(painel)).not.toMatch(/nota_?(dupla|voluntario)|App\.tsx/i);
+    } finally {
+      servidor.stop(true);
+    }
+  } finally {
+    banco.fechar();
   }
 });

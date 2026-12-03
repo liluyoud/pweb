@@ -1,51 +1,70 @@
 # Critérios de avaliação da N2
 
-A N2 vale **50 pontos por aluno**. O projeto vale **20 pontos** e a apresentação presencial vale **30 pontos**, sendo **10 pontos coletivos** e **20 pontos individuais**.
+A avaliação presencial vale **42 pontos por aluno**. Somados aos **8 pontos dos trabalhos feitos em sala**, completam os **50 pontos** da N2.
 
-Este documento define a avaliação acadêmica. A aplicação atual registra grupos, repositórios, participantes e encerramentos; as notas numéricas são registradas pelo professor fora dela. No sistema, o professor confirma o fim de cada rodada e aciona os próximos sorteios. O [guia de uso](uso.md) explica os controles disponíveis.
-
-| Parte | Pontuação máxima | Como a nota é atribuída |
+| Parte | Pontuação máxima | Compõe |
 | --- | ---: | --- |
-| Projeto entregue | 20 | Uma nota para o grupo, com base no código-fonte e na documentação |
-| Apresentação presencial do projeto | 10 | Uma nota comum a todos os integrantes, com base na demonstração e na explicação |
-| Resposta sobre o projeto | 20 | Uma nota registrada para cada aluno após a rodada de perguntas |
+| Trabalhos feitos em sala | 8 | Atividade N2 (20 pontos) |
+| Apresentação do pitch | 12 | Atividade N2 (20 pontos) |
+| Projeto no GitHub | 10 | Prova N2 (30 pontos) |
+| Prova oral | 20 | Prova N2 (30 pontos) |
+| **Total** | **50** | |
 
-**Nota de cada aluno** = pontos do projeto + pontos da apresentação coletiva + pontos da resposta individual. Por exemplo, um grupo que ganha 18 no projeto e 8 na apresentação dá a todos os integrantes uma base de 26 pontos. Um aluno desse grupo que ganha 15 na resposta termina com **41 de 50 pontos**.
+- **Atividade N2** = trabalhos em sala (8) + pitch (12) = **20 pontos**.
+- **Prova N2** = projeto no GitHub (10) + prova oral (20) = **30 pontos**.
 
-## Projeto entregue — 20 pontos
+O pitch e o projeto recebem uma nota comum a todos os integrantes do grupo. A prova oral recebe uma nota individual. Por exemplo, um aluno com 7 nos trabalhos em sala, cujo grupo ganha 10 no pitch e 8 no projeto, e que ganha 15 na prova oral, termina com **40 de 50 pontos**: 17 na atividade N2 e 23 na prova N2.
 
-O professor avalia a versão entregue no repositório informado pelo grupo, usando o [enunciado do trabalho](trabalhos.md) como referência.
+A aplicação registra grupos, repositórios, participantes, a nota do pitch e as notas da prova oral. Depois que o grupo é finalizado, cada aluno vê as notas comuns do grupo (pitch e projeto) e a própria nota da prova oral; as notas individuais dos colegas ficam visíveis somente para o professor. O [guia de uso](uso.md) explica os controles disponíveis.
 
-| Critério | Pontos | Para receber a pontuação integral |
-| --- | ---: | --- |
-| Funcionalidades do enunciado | 6 | As operações principais funcionam de ponta a ponta. A aplicação cumpre os fluxos e regras específicos do grupo, incluindo o filtro indicado. |
-| Interface React | 4 | Os componentes organizam formulários e listas. Os campos têm rótulos claros, e a tela informa quando uma operação dá certo, falha ou não tem resultados. |
-| API e banco SQLite | 4 | A API valida os dados antes de gravar, recusa operações inválidas e responde de modo que a interface possa mostrar o resultado. Os dados permanecem disponíveis após reiniciar o servidor. |
-| Organização e legibilidade do código | 2 | Os nomes ajudam a entender o domínio. Os arquivos separam a interface, as rotas, as regras e o acesso ao banco de modo que outro aluno consiga acompanhar uma operação. |
-| Documentação | 4 | O README explica o objetivo, identifica os integrantes e permite instalar, preparar dados de exemplo e rodar o projeto (**2 pontos**). A documentação descreve as rotas com exemplos de requisição e resposta (**1 ponto**) e as tabelas, seus relacionamentos e restrições (**1 ponto**). |
-| **Total** | **20** | |
+## Como funciona o dia da avaliação
 
-Em cada critério, o professor pode atribuir pontuação parcial pelo que estiver demonstrado no código ou na documentação. Um critério sem evidência recebe zero.
+1. **Escolha da equipe.** O professor sorteia o grupo que vai se apresentar.
+2. **Apresentação do trabalho (pitch), em até 8 minutos.**
+   - **Slides (PowerPoint ou similar), até 3 minutos:** a equipe e o papel que cada integrante desempenhou no projeto, a arquitetura da aplicação e o modelo de banco de dados.
+   - **Demonstração do produto, até 5 minutos:** as funcionalidades da aplicação em funcionamento.
+3. **Prova oral.** O professor sorteia uma dupla. A dupla tem **até 5 minutos** para responder à pergunta, que vale até 20 pontos.
+4. **Pergunta aberta.** Se a dupla não conseguir responder satisfatoriamente, outro integrante do grupo pode se apresentar para responder.
+
+As rodadas de perguntas se repetem até todos os integrantes do grupo terem sido avaliados. Depois, o professor sorteia a próxima equipe.
 
 ## Ordem de apresentação dos grupos
 
 O professor usa **Escolher grupo** para sortear o primeiro grupo antes do início das apresentações. Quando encerra a avaliação de um grupo, volta ao painel e usa **Escolher grupo** novamente para sortear o próximo entre os que ainda não foram finalizados. O procedimento continua até todos os grupos terem apresentado.
 
-## Apresentação presencial coletiva — 10 pontos
+Se o sistema tiver sido usado em ensaios, o professor usa **Reiniciar avaliação** antes da avaliação real, para que nenhum grupo apareça como sorteado ou finalizado.
 
-O grupo apresenta a aplicação ao vivo. A nota desta parte é a mesma para todos os integrantes.
+## Apresentação do pitch — 12 pontos
+
+O grupo apresenta o trabalho ao vivo em até 8 minutos. A nota desta parte é a mesma para todos os integrantes.
 
 | Critério | Pontos | Para receber a pontuação integral |
 | --- | ---: | --- |
-| Demonstração da aplicação | 4 | Mostra o fluxo principal com dados de exemplo (**1 ponto**), usa o filtro do enunciado (**1 ponto**), demonstra uma operação rejeitada (**1 ponto**) e recupera os dados após reiniciar o servidor (**1 ponto**). |
-| Explicação técnica | 3 | Explica o que a interface React envia (**1 ponto**), qual regra a API aplica (**1 ponto**) e como o SQLite guarda ou consulta os dados (**1 ponto**). Use um fluxo real da aplicação para ligar essas etapas. |
-| Organização | 2 | Explica o problema que o projeto resolve (**1 ponto**) e apresenta as etapas em uma sequência que a turma consegue acompanhar (**1 ponto**). |
-| Clareza da comunicação | 1 | Usa exemplos e termos precisos para que a turma entenda o que foi feito e por que a aplicação se comporta daquele modo. |
+| Equipe e papéis | 2 | Apresenta os integrantes e o papel que cada um desempenhou no projeto. |
+| Arquitetura da aplicação | 2 | Mostra como interface React, API e banco SQLite se comunicam, usando um fluxo real da aplicação. |
+| Modelo de banco de dados | 2 | Apresenta as tabelas, seus relacionamentos e restrições. |
+| Demonstração do produto | 5 | Mostra o fluxo principal com dados de exemplo (**2 pontos**), usa o filtro do enunciado (**1 ponto**), demonstra uma operação rejeitada (**1 ponto**) e recupera os dados após reiniciar o servidor (**1 ponto**). |
+| Tempo e clareza | 1 | Respeita os tempos (até 3 minutos de slides e até 5 de demonstração) e usa termos precisos que a turma consegue acompanhar. |
+| **Total** | **12** | |
+
+## Projeto no GitHub — 10 pontos
+
+O professor avalia o projeto publicado no repositório do GitHub informado pelo grupo, verificando se atende aos requisitos do [enunciado do trabalho](trabalhos.md). A nota é a mesma para todos os integrantes.
+
+| Critério | Pontos | Para receber a pontuação integral |
+| --- | ---: | --- |
+| Funcionalidades do enunciado | 3 | As operações principais funcionam de ponta a ponta. A aplicação cumpre os fluxos e regras específicos do grupo, incluindo o filtro indicado. |
+| Interface React | 2 | Os componentes organizam formulários e listas. Os campos têm rótulos claros, e a tela informa quando uma operação dá certo, falha ou não tem resultados. |
+| API e banco SQLite | 2 | A API valida os dados antes de gravar, recusa operações inválidas e responde de modo que a interface possa mostrar o resultado. Os dados permanecem disponíveis após reiniciar o servidor. |
+| Organização e legibilidade do código | 1 | Os nomes ajudam a entender o domínio. Os arquivos separam a interface, as rotas, as regras e o acesso ao banco de modo que outro aluno consiga acompanhar uma operação. |
+| Documentação | 2 | O README explica o objetivo, identifica os integrantes e permite instalar, preparar dados de exemplo e rodar o projeto (**1 ponto**). A documentação descreve as rotas com exemplos de requisição e resposta e as tabelas com seus relacionamentos e restrições (**1 ponto**). |
 | **Total** | **10** | |
 
-## Perguntas individuais — 20 pontos
+Em cada critério, o professor pode atribuir pontuação parcial pelo que estiver demonstrado no código ou na documentação. Um critério sem evidência recebe zero.
 
-Depois da apresentação coletiva, o professor faz rodadas de perguntas sobre o projeto daquele grupo. A pergunta pode tratar de um componente, uma rota, uma consulta, uma validação ou outra decisão que apareça no trabalho entregue.
+## Prova oral — 20 pontos
+
+Depois do pitch, o professor faz rodadas de perguntas sobre o projeto daquele grupo. A pergunta pode tratar de um componente, uma rota, uma consulta, uma validação ou outra decisão que apareça no trabalho entregue. A dupla tem **até 5 minutos** para responder.
 
 ### Como pontuar cada resposta
 
@@ -59,9 +78,9 @@ Depois da apresentação coletiva, o professor faz rodadas de perguntas sobre o 
 
 ### Como conduzir as rodadas
 
-1. **Sortear a dupla.** O professor usa **Escolher dupla** para sortear aleatoriamente um aluno principal e um auxiliar entre os integrantes que ainda não participaram. São dois alunos diferentes. O professor deve manter o registro externo das notas individuais correspondente às participações.
-2. **Ouvir os dois.** O professor faz uma pergunta sobre o projeto. O principal responde primeiro. O auxiliar responde à mesma pergunta com a própria explicação e pode complementar o que foi dito.
-3. **Registrar as notas.** Quando pelo menos um dos dois conseguir explicar o ponto central da pergunta, o professor avalia o que cada um demonstrou e registra uma nota individual de 0 a 20 para cada um. Quando nenhum dos dois conseguir responder suficientemente, o professor registra a **mesma nota de 0 a 20 para os dois**, considerando o que a dupla demonstrou pelos critérios da tabela. Se a dupla não demonstrar entendimento, a nota comum é zero.
-4. **Abrir a pergunta, se for o caso.** Se nenhum dos sorteados conseguir responder, o professor pode usar **Chamar outro integrante**, confirmar e selecionar uma pessoa disponível para a mesma pergunta. Se ela se candidatar e responder, o professor avalia a resposta e registra externamente sua nota individual. Essa nota é dela, e as notas da dupla permanecem registradas. Ao finalizar a rodada, o voluntário também aparece com check; sua participação o exclui dos próximos sorteios.
-5. **Repetir até avaliar todos.** Após cada rodada, o professor registra as notas externamente, confirma **Finalizar avaliação da dupla** e usa **Escolher dupla** para continuar. Principal, auxiliar e voluntário registrado na rodada concluída aparecem com check e ficam fora dos próximos sorteios. Se restar apenas um aluno, ele responde sozinho e recebe nota pelos mesmos critérios.
+1. **Sortear a dupla.** O professor usa **Escolher dupla** para sortear aleatoriamente um aluno principal e um auxiliar entre os integrantes que ainda não participaram. São dois alunos diferentes.
+2. **Ouvir os dois, em até 5 minutos.** O professor faz uma pergunta sobre o projeto. O principal responde primeiro. O auxiliar responde à mesma pergunta com a própria explicação e pode complementar o que foi dito.
+3. **Registrar a nota da dupla.** O professor registra **uma nota de 0 a 20, a mesma para os dois**, considerando o que a dupla demonstrou pelos critérios da tabela. Se a dupla não demonstrar entendimento, a nota é zero.
+4. **Abrir a pergunta, se for o caso.** Se a dupla não conseguir responder satisfatoriamente, outro integrante do grupo pode se apresentar para responder à mesma pergunta. O professor usa **Chamar outro integrante**, confirma e seleciona a pessoa. No sistema, a lista mostra apenas quem ainda não participou de uma rodada. O professor avalia a resposta e registra a nota individual dessa pessoa no campo próprio da rodada; as notas da dupla permanecem registradas. Ao finalizar a rodada, ela também aparece com check e fica fora dos próximos sorteios.
+5. **Repetir até avaliar todos.** Após cada rodada, o professor confere as notas lançadas, confirma **Finalizar avaliação da dupla** e usa **Escolher dupla** para continuar. Principal, auxiliar e integrante chamado na rodada concluída aparecem com check e ficam fora dos próximos sorteios. Se restar apenas um aluno, ele responde sozinho e recebe nota pelos mesmos critérios.
 6. **Encerrar o grupo.** Quando todos os integrantes tiverem nota individual, o professor confirma **Finalizar avaliação do grupo**. O sistema marca o cartão em verde com check e permite consultar o histórico. Se ainda houver grupos pendentes, o professor usa **Escolher grupo** para continuar. O aplicativo permite encerrar antes de todos participarem, portanto cabe ao professor conferir o atendimento ao procedimento acadêmico.

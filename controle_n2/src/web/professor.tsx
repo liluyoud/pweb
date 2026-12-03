@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type SubmitEvent } from "react";
 import type { AcaoAvaliacao, EventoAuditoria, Grupo, PainelProfessor, ResultadoImportacaoAlunos } from "../tipos";
 import { PaginaAvaliacao } from "./avaliacao";
-import { Button, Card } from "./componentes/ui";
+import { Button, Card, Input } from "./componentes/ui";
 import { FormularioImportacaoAlunos } from "./importar-alunos";
+import { RelatorioNotas } from "./relatorio";
 
 const nomesDasAcoes: Record<EventoAuditoria["acao"], string> = {
   entrada_grupo: "Entrada no grupo",
@@ -14,9 +15,11 @@ const formatoData = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeS
 const numeroGrupo = (id: number) => String(id).padStart(2, "0");
 const paginas = [
   { id: "grupos", nome: "Grupos e repositórios" },
+  { id: "relatorio", nome: "Relatório de notas" },
   { id: "auditoria", nome: "Auditoria" },
   { id: "alunos-sem-grupo", nome: "Alunos sem grupo" },
   { id: "importar-alunos", nome: "Importar alunos" },
+  { id: "reiniciar-avaliacao", nome: "Reiniciar avaliação" },
 ] as const;
 
 function paginaAtual(rota: string) {
@@ -24,7 +27,55 @@ function paginaAtual(rota: string) {
   return paginas.find(({ id }) => rota === "#professor/" + id)?.id ?? "grupos";
 }
 
-export function AmbienteProfessor({ painel, ocupado, atualizar, aoSortear, aoIniciar, aoSortearDupla, aoAtualizarAvaliacao, aoImportarAlunos, resultadoImportacao }: {
+function ReiniciarAvaliacao({ painel, ocupado, aoReiniciar }: {
+  painel: PainelProfessor;
+  ocupado: boolean;
+  aoReiniciar: (confirmacao: string) => void;
+}) {
+  const [confirmacao, setConfirmacao] = useState("");
+  const atual = painel.avaliacaoAtual;
+  const nomeAtual = painel.grupos.find(({ id }) => id === atual?.grupoId)?.nome;
+  const concluidas = painel.avaliacoesConcluidas.length;
+  const rodadas = painel.avaliacoesConcluidas.reduce((total, { rodadasFinalizadas }) => total + rodadasFinalizadas.length, 0)
+    + (painel.avaliacaoAlunos?.rodadasFinalizadas.length ?? 0) + (painel.avaliacaoAlunos?.dupla ? 1 : 0);
+
+  function enviar(evento: SubmitEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    if (confirmacao.trim() !== "REINICIAR") return;
+    aoReiniciar(confirmacao.trim());
+    setConfirmacao("");
+  }
+
+  return (
+    <>
+      <div className="introducao">
+        <h2 id="titulo-reiniciar-avaliacao">Reiniciar avaliação</h2>
+        <p>Use antes da avaliação real. Todo o histórico de apresentações é apagado e a próxima ação será escolher o 1º grupo.</p>
+      </div>
+      <div className="cartao reinicio-avaliacao">
+        <h3>Será apagado</h3>
+        <ul>
+          <li>{atual ? (atual.estado === "em_avaliacao" ? "Avaliação em andamento: " : "Grupo sorteado: ") + (nomeAtual ?? "Grupo " + atual.grupoId) : "Nenhum grupo sorteado ou em avaliação"}</li>
+          <li>{concluidas === 1 ? "1 grupo finalizado" : concluidas + " grupos finalizados"}</li>
+          <li>{rodadas === 1 ? "1 dupla registrada" : rodadas + " duplas registradas"}</li>
+          <li><strong>Todas as notas do pitch e da prova oral já lançadas</strong>. Exporte o relatório de notas antes.</li>
+        </ul>
+        <h3>Será mantido</h3>
+        <p>Alunos, integrantes dos grupos, links do GitHub e auditoria.</p>
+        <form onSubmit={enviar}>
+          <label htmlFor="confirmacao-reinicio">Digite REINICIAR para confirmar</label>
+          <div className="linha-repositorio">
+            <Input id="confirmacao-reinicio" name="confirmacao" autoComplete="off" value={confirmacao}
+              onChange={(evento) => setConfirmacao(evento.currentTarget.value)} />
+            <Button type="submit" disabled={ocupado || confirmacao.trim() !== "REINICIAR"}>Reiniciar avaliação</Button>
+          </div>
+        </form>
+      </div>
+    </>
+  );
+}
+
+export function AmbienteProfessor({ painel, ocupado, atualizar, aoSortear, aoIniciar, aoSortearDupla, aoAtualizarAvaliacao, aoImportarAlunos, aoReiniciarAvaliacao, aoSalvarPitch, aoSalvarNotaOral, resultadoImportacao }: {
   painel: PainelProfessor;
   ocupado: boolean;
   atualizar: () => void;
@@ -33,6 +84,9 @@ export function AmbienteProfessor({ painel, ocupado, atualizar, aoSortear, aoIni
   aoSortearDupla: (grupoId: number) => void;
   aoAtualizarAvaliacao: (grupoId: number, acao: AcaoAvaliacao) => void;
   aoImportarAlunos: (arquivo: File) => void;
+  aoReiniciarAvaliacao?: (confirmacao: string) => void;
+  aoSalvarPitch?: (grupoId: number, nota: number) => void;
+  aoSalvarNotaOral?: (grupoId: number, rodadaId: number, alvo: "dupla" | "voluntario", nota: number) => void;
   resultadoImportacao?: ResultadoImportacaoAlunos | null;
 }) {
   const [rota, setRota] = useState(() => window.location.hash);
@@ -55,7 +109,10 @@ export function AmbienteProfessor({ painel, ocupado, atualizar, aoSortear, aoIni
   if (pagina === "avaliacao" && grupoDaAvaliacao && dadosAvaliacao) {
     return <PaginaAvaliacao grupo={grupoDaAvaliacao} avaliacao={dadosAvaliacao} finalizada={!!concluida}
       ocupado={ocupado} aoSortear={() => aoSortearDupla(grupoDaAvaliacao.id)}
-      aoAtualizar={(acao) => aoAtualizarAvaliacao(grupoDaAvaliacao.id, acao)} />;
+      aoAtualizar={(acao) => aoAtualizarAvaliacao(grupoDaAvaliacao.id, acao)}
+      aoSalvarPitch={aoSalvarPitch && ((nota) => aoSalvarPitch(grupoDaAvaliacao.id, nota))}
+      aoSalvarNotaOral={aoSalvarNotaOral
+        && ((rodadaId, alvo, nota) => aoSalvarNotaOral(grupoDaAvaliacao.id, rodadaId, alvo, nota))} />;
   }
   const paginaVisivel = pagina === "avaliacao" ? "grupos" : pagina;
   const elegivel = (grupo?: Grupo) => !!grupo && grupo.integrantes.length > 0 && !!grupo.repositorioGithub;
@@ -146,6 +203,12 @@ export function AmbienteProfessor({ painel, ocupado, atualizar, aoSortear, aoIni
       </section>
       <section aria-labelledby="titulo-importar-alunos" hidden={pagina !== "importar-alunos"}>
         <FormularioImportacaoAlunos ocupado={ocupado} resultado={resultadoImportacao} aoImportar={aoImportarAlunos} />
+      </section>
+      <section id="pagina-relatorio" aria-labelledby="titulo-relatorio" hidden={pagina !== "relatorio"}>
+        <RelatorioNotas linhas={painel.relatorio ?? []} />
+      </section>
+      <section id="pagina-reiniciar-avaliacao" aria-labelledby="titulo-reiniciar-avaliacao" hidden={pagina !== "reiniciar-avaliacao"}>
+        <ReiniciarAvaliacao painel={painel} ocupado={ocupado} aoReiniciar={(valor) => aoReiniciarAvaliacao?.(valor)} />
       </section>
       <section id="pagina-alunos-sem-grupo" aria-labelledby="titulo-alunos-sem-grupo" hidden={pagina !== "alunos-sem-grupo"}>
         <div className="introducao">

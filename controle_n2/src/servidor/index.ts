@@ -6,6 +6,8 @@ import { carregarAlunos } from "./cadastro-alunos";
 import { lerConfiguracao } from "./configuracao";
 import { lerProjetos } from "./documentos";
 import { especificacao, paginaDocumentacao } from "./openapi";
+import { lerNotasTrabalhos } from "./notas-trabalhos";
+import { decifrarQuestoes, lerQuestoes } from "./questoes";
 
 const configuracao = lerConfiguracao(Bun.env);
 
@@ -17,7 +19,14 @@ if (projetos.length !== 10 || projetos.some((projeto, indice) => projeto.id !== 
 
 const banco = abrirBanco(caminhoBanco());
 const alunos = await carregarAlunos(banco, configuracao.professor.matricula);
-const rotas = criarApi(alunos, projetos, banco, configuracao);
+const arquivoQuestoes = documento("questoes-cripto.md");
+const questoes = await arquivoQuestoes.exists()
+  ? lerQuestoes(decifrarQuestoes(await arquivoQuestoes.text(), configuracao.appKey))
+  : new Map();
+if (questoes.size === 0) console.warn("Aviso: docs/questoes-cripto.md ausente ou vazio; as duplas serão sorteadas sem questão.");
+const arquivoNotas = documento("avaliacao.md");
+const trabalhos = await arquivoNotas.exists() ? lerNotasTrabalhos(await arquivoNotas.text()) : new Map();
+const rotas = criarApi(alunos, projetos, banco, configuracao, questoes, trabalhos);
 
 const servidor = Bun.serve({
   // No contêiner, HOST=0.0.0.0 permite que o proxy alcance o servidor.

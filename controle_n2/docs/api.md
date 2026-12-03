@@ -28,6 +28,9 @@ Esse é o formato dos erros da API. O status HTTP informa a categoria; a mensage
 | `PUT` | `/app/professor/avaliacao` | Professor | `grupoId` | Painel com avaliação iniciada |
 | `PUT` | `/app/professor/dupla` | Professor | `grupoId` | Painel com principal e assistente |
 | `PUT` | `/app/professor/avaliacao/acoes` | Professor | `grupoId`, `tipo`, `rodadaId`, eventualmente `matricula` | Painel após ação na avaliação |
+| `PUT` | `/app/professor/avaliacao/pitch` | Professor | `grupoId`, `nota` (0 a 12) | Painel com `avaliacaoAlunos.notaPitch` |
+| `PUT` | `/app/professor/avaliacao/nota-oral` | Professor | `grupoId`, `rodadaId`, `alvo` (`dupla` ou `voluntario`), `nota` (0 a 20) | Painel com `notaDupla` ou `notaVoluntario` na rodada |
+| `PUT` | `/app/professor/avaliacao/reinicio` | Professor | `confirmacao: "REINICIAR"` | Painel sem sorteio, avaliações ou rodadas |
 | `GET` | `/docs` | Público | — | Página HTML do Scalar |
 | `GET` | `/api/openapi.json` | Público | — | Especificação OpenAPI |
 
@@ -147,7 +150,7 @@ Os dados de avaliação incluem:
 | Campo | Conteúdo |
 | --- | --- |
 | `integrantes` | Lista registrada no início, com objetos `{ matricula, nome }` |
-| `dupla` | Rodada ativa ou `null` |
+| `dupla` | Rodada ativa ou `null`. Cada rodada traz `questao` (`numero`, `tarefa`, `onde`) ou `null` |
 | `rodadasFinalizadas` | Rodadas concluídas, em ordem de identificador |
 
 Exemplo de uma rodada ativa:
@@ -251,3 +254,17 @@ Esses exemplos alteram a sessão e a inscrição do aluno fictício. Recarregue 
 O servidor limita o corpo das requisições a 4096 bytes. Tamanhos maiores podem ser recusados pelo próprio Bun antes da execução da rota. Erros inesperados usam mensagem genérica na resposta; o detalhe deve ser investigado no ambiente local.
 
 Continue no [banco de dados](banco-de-dados.md), na [arquitetura](../arquitetura.md) e no [guia compartilhado de APIs](../../docs/api.md).
+
+## Reinício da avaliação
+
+`PUT /app/professor/avaliacao/reinicio` recebe `{ "confirmacao": "REINICIAR" }` e apaga, em uma única transação, o grupo sorteado, a avaliação em andamento, os grupos concluídos, os integrantes registrados e todas as rodadas. Alunos, escolhas de grupo, links do GitHub e auditoria são mantidos. Sem a confirmação exata, responde `400`. Depois do reinício, `PUT /app/professor/sorteio` escolhe o 1º grupo.
+
+## Notas do grupo
+
+O painel do professor traz `relatorio`: uma linha por aluno com `matricula`, `nome`, `grupoId`, `grupo`, `situacao`, `notaPitch`, `notaProjeto`, `notaOral` e `total` (soma das notas lançadas). A exportação para CSV é feita no navegador.
+
+`PUT /app/professor/avaliacao/pitch` recebe `{ "grupoId": 2, "nota": 10.5 }`. A nota deve estar entre 0 e 12 e só é aceita enquanto o grupo está em avaliação; fora disso, responde `409`. Os dados da avaliação (`avaliacaoAlunos` e `avaliacoesConcluidas`) trazem `notaPitch` e `trabalho`, que vem de `docs/avaliacao.md` com `github`, `nota`, `maximo`, `criterios` e `observacoes`.
+
+No painel do aluno, `resultado` fica `null` até o grupo em que ele foi avaliado ser finalizado. Depois, contém `grupoId`, `notaPitch`, `minhaNotaOral` (a nota da prova oral de quem está logado), `trabalho` e `questoes` (`numero`, `tarefa`, `principal`, `assistente`, `voluntario`). O campo `onde` das questões nunca é enviado ao aluno.
+
+`PUT /app/professor/avaliacao/nota-oral` recebe `{ "grupoId": 2, "rodadaId": 7, "alvo": "dupla", "nota": 15.5 }`. A nota da dupla vale para principal e assistente; `alvo: "voluntario"` exige um integrante chamado na rodada. Aceita qualquer rodada do grupo enquanto ele estiver em avaliação; depois disso, responde `409`. As rodadas do painel do professor trazem `notaDupla` e `notaVoluntario`. No painel do aluno, só aparece a nota de quem está logado, em `resultado.minhaNotaOral`; as notas dos colegas nunca são enviadas.

@@ -10,6 +10,9 @@ type Rodada = {
   aberta: number;
   voluntario: string | null;
   finalizada: number;
+  questao: number | null;
+  nota_dupla: number | null;
+  nota_voluntario: number | null;
 };
 
 export function caminhoBanco() {
@@ -76,6 +79,18 @@ export function abrirBanco(caminho: string) {
       DROP TABLE avaliacao_duplas;
     `);
   }).immediate();
+
+  // Bancos criados antes das questões ganham a coluna sem perder as rodadas.
+  const colunasRodadas = banco.query<{ name: string }, []>("PRAGMA table_info(avaliacao_rodadas)").all();
+  for (const [coluna, tipo] of [["questao", "INTEGER"], ["nota_dupla", "REAL"], ["nota_voluntario", "REAL"]]) {
+    if (!colunasRodadas.some(({ name }) => name === coluna)) {
+      banco.exec(`ALTER TABLE avaliacao_rodadas ADD COLUMN ${coluna} ${tipo}`);
+    }
+  }
+  const colunasAvaliacoes = banco.query<{ name: string }, []>("PRAGMA table_info(avaliacoes_grupos)").all();
+  if (!colunasAvaliacoes.some(({ name }) => name === "nota_pitch")) {
+    banco.exec("ALTER TABLE avaliacoes_grupos ADD COLUMN nota_pitch REAL");
+  }
 
   const alunosCadastrados = banco.query<CadastroAluno & { matricula: string }, []>(
     "SELECT matricula, nome, nascimento FROM alunos ORDER BY matricula",
@@ -158,10 +173,24 @@ export function abrirBanco(caminho: string) {
   const consultarRodadas = banco.query<Rodada, [number]>(
     "SELECT * FROM avaliacao_rodadas WHERE grupo_id = ? ORDER BY id",
   );
-  const gravarDupla = banco.query("INSERT INTO avaliacao_rodadas (grupo_id, principal, assistente) VALUES (?, ?, ?)");
+  const gravarDupla = banco.query(
+    "INSERT INTO avaliacao_rodadas (grupo_id, principal, assistente, questao) VALUES (?, ?, ?, ?)",
+  );
   const concluirDupla = banco.query("UPDATE avaliacao_rodadas SET finalizada = 1 WHERE id = ?");
   const abrirPergunta = banco.query("UPDATE avaliacao_rodadas SET aberta = 1 WHERE id = ?");
   const gravarVoluntario = banco.query("UPDATE avaliacao_rodadas SET voluntario = ? WHERE id = ?");
+  // A nota do pitch só é lançada ou alterada enquanto o grupo está em avaliação.
+  const gravarNotaPitch = banco.query(
+    "UPDATE avaliacoes_grupos SET nota_pitch = ? WHERE grupo_id = ? AND estado = 'em_avaliacao'",
+  );
+  const consultarNotaPitch = banco.query<{ nota_pitch: number | null }, [number]>(
+    "SELECT nota_pitch FROM avaliacoes_grupos WHERE grupo_id = ?",
+  );
+  const consultarRodada = banco.query<Rodada, [number, number]>(
+    "SELECT * FROM avaliacao_rodadas WHERE id = ? AND grupo_id = ?",
+  );
+  const gravarNotaDupla = banco.query("UPDATE avaliacao_rodadas SET nota_dupla = ? WHERE id = ?");
+  const gravarNotaVoluntario = banco.query("UPDATE avaliacao_rodadas SET nota_voluntario = ? WHERE id = ?");
   const concluirAvaliacao = banco.query("UPDATE avaliacoes_grupos SET estado = 'concluida' WHERE grupo_id = ?");
 
   function membrosValidos(grupo: number, alunos: ReadonlySet<string>) {
@@ -220,7 +249,16 @@ export function abrirBanco(caminho: string) {
     return true;
   });
 
-  const sortearDupla = banco.transaction((id: number, alunos: ReadonlySet<string>) => {
+  // Sorteia uma questão de 1 a total ainda não usada pelo grupo; esgotadas, repete.
+  function sortearQuestao(grupo: number, total: number) {
+    if (total < 1) return null;
+    const usadas = new Set(consultarRodadas.all(grupo).map(({ questao }) => questao));
+    const livres = Array.from({ length: total }, (_, indice) => indice + 1).filter((numero) => !usadas.has(numero));
+    const opcoes = livres.length > 0 ? livres : Array.from({ length: total }, (_, indice) => indice + 1);
+    return opcoes[randomInt(opcoes.length)];
+  }
+
+  const sortearDupla = banco.transaction((id: number, alunos: ReadonlySet<string>, totalQuestoes = 0) => {
     const atual = consultaAvaliacaoAtual.get();
     if (atual?.grupoId !== id || atual.estado !== "em_avaliacao") return false;
     if (consultaDupla.get(id)) return true;
@@ -237,7 +275,7 @@ export function abrirBanco(caminho: string) {
     }
     const [principal] = candidatos.splice(randomInt(candidatos.length), 1);
     const assistente = candidatos.length > 0 ? candidatos[randomInt(candidatos.length)] : null;
-    gravarDupla.run(id, principal, assistente);
+    gravarDupla.run(id, principal, assistente, sortearQuestao(id, totalQuestoes));
     return true;
   });
 
@@ -271,6 +309,33 @@ export function abrirBanco(caminho: string) {
     }
     return false;
   });
+
+  // Apaga sorteio, avaliações e rodadas. Grupos, links e auditoria são mantidos.
+  const reiniciarAvaliacao = banco.transaction(() => {
+    banco.exec(`
+      DELETE FROM avaliacao_rodadas;
+      DELETE FROM avaliacao_integrantes;
+      DELETE FROM avaliacoes_grupos;
+    `);
+  });
+
+  // As notas da prova oral podem ser lançadas ou corrigidas, em qualquer rodada,
+  // enquanto o grupo está em avaliação. O integrante chamado precisa existir na rodada.
+  const registrarNotaRodada = banco.transaction(
+    (grupo: number, rodadaId: number, alvo: "dupla" | "voluntario", nota: number) => {
+      const atual = consultaAvaliacaoAtual.get();
+      if (atual?.grupoId !== grupo || atual.estado !== "em_avaliacao") return false;
+      const rodada = consultarRodada.get(rodadaId, grupo);
+      if (!rodada) return false;
+      if (alvo === "voluntario") {
+        if (!rodada.voluntario) return false;
+        gravarNotaVoluntario.run(nota, rodadaId);
+      } else {
+        gravarNotaDupla.run(nota, rodadaId);
+      }
+      return true;
+    },
+  );
 
   const escolher = banco.transaction((matricula: string, grupo: number, limite: number) => {
     const anterior = consultaGrupo.get(matricula)?.grupo_id ?? null;
@@ -334,10 +399,14 @@ export function abrirBanco(caminho: string) {
     sortearGrupo: sortearGrupo.immediate,
     iniciarAvaliacao: iniciarAvaliacao.immediate,
     integrantesDaAvaliacao,
+    notaPitch: (grupo: number) => consultarNotaPitch.get(grupo)?.nota_pitch ?? null,
+    registrarNotaPitch: (grupo: number, nota: number) => gravarNotaPitch.run(nota, grupo).changes > 0,
+    registrarNotaRodada: registrarNotaRodada.immediate,
     duplaDaAvaliacao: (grupo: number) => consultaDupla.get(grupo),
     rodadasDaAvaliacao: (grupo: number) => consultarRodadas.all(grupo),
     sortearDupla: sortearDupla.immediate,
     atualizarAvaliacao: atualizarAvaliacao.immediate,
+    reiniciarAvaliacao: reiniciarAvaliacao.immediate,
     salvarRepositorio: salvarRepositorio.immediate,
     escolher: escolher.immediate,
     iniciarGrupos: iniciarGrupos.immediate,

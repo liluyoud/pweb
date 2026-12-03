@@ -1,6 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
 import type { Server } from "bun";
-import { LIMITE_ARQUIVO_ALUNOS, type AcaoAvaliacao, type AvaliacaoAlunos, type Grupo, type PainelSessao, type Projeto } from "../tipos";
+import {
+  LIMITE_ARQUIVO_ALUNOS, NOTA_MAXIMA_ORAL, NOTA_MAXIMA_PITCH, type AcaoAvaliacao, type AvaliacaoAlunos, type AvaliacaoTrabalho, type Grupo,
+  type LinhaRelatorio, type PainelSessao, type Projeto, type QuestaoAvaliacao, type ResultadoDoGrupo,
+} from "../tipos";
 import type { abrirBanco } from "./banco";
 import type { Configuracao } from "./configuracao";
 import { lerAlunos } from "./documentos";
@@ -62,6 +65,10 @@ export function criarApi(
   projetos: Projeto[],
   banco: ReturnType<typeof abrirBanco>,
   configuracao: Configuracao,
+  // Questões de cada grupo, lidas de docs/questoes-cripto.md. Só o professor as recebe.
+  questoes: ReadonlyMap<number, QuestaoAvaliacao[]> = new Map(),
+  // Notas do projeto no GitHub, lidas de docs/avaliacao.md.
+  trabalhos: ReadonlyMap<number, AvaliacaoTrabalho> = new Map(),
 ) {
   // As sessões ficam em memória. Ao reiniciar, cada aluno faz login novamente.
   type Identidade = { perfil: "aluno" | "professor"; matricula: string };
@@ -122,14 +129,21 @@ export function criarApi(
       const avaliacaoAlunos = avaliacaoAtual?.estado === "em_avaliacao"
         ? consultarAvaliacaoAlunos(avaliacaoAtual.grupoId)
         : null;
+      const avaliacoesConcluidas = banco.avaliacoesConcluidas()
+        .filter((grupoId) => grupos.has(grupoId))
+        .map((grupoId) => ({ grupoId, ...consultarAvaliacaoAlunos(grupoId) }));
+      const avaliacoesDoRelatorio: Parameters<typeof montarRelatorio>[1] =
+        avaliacoesConcluidas.map((dados) => ({ ...dados, situacao: "concluida" }));
+      if (avaliacaoAlunos && avaliacaoAtual) {
+        avaliacoesDoRelatorio.push({ grupoId: avaliacaoAtual.grupoId, ...avaliacaoAlunos, situacao: "em_avaliacao" });
+      }
       return {
         perfil,
+        relatorio: montarRelatorio(escolhas, avaliacoesDoRelatorio),
         grupos: consultarGrupos(escolhas).lista,
         avaliacaoAtual,
         avaliacaoAlunos,
-        avaliacoesConcluidas: banco.avaliacoesConcluidas()
-          .filter((grupoId) => grupos.has(grupoId))
-          .map((grupoId) => ({ grupoId, ...consultarAvaliacaoAlunos(grupoId) })),
+        avaliacoesConcluidas,
         alunosSemGrupo,
         auditoria: banco.listarAuditoria().reverse().map((evento) => ({
           ...evento,
@@ -141,11 +155,74 @@ export function criarApi(
     const { lista, colegasDoGrupo } = consultarGrupos(banco.listarEscolhas(), grupoAtual, matricula);
     return {
       perfil,
+      resultado: consultarResultado(matricula),
       nome: alunos.get(matricula)!.nome,
       grupoAtual,
       colegasDoGrupo,
       repositorioGithub: lista.find(({ id }) => id === grupoAtual)?.repositorioGithub ?? null,
       grupos: lista,
+    };
+  }
+
+  // Uma linha por aluno. O grupo considerado é o da avaliação (integrantes registrados
+  // no início); quem ainda não foi avaliado aparece no grupo atual.
+  function montarRelatorio(
+    escolhas: { matricula: string; grupo_id: number }[],
+    avaliacoes: (AvaliacaoAlunos & { grupoId: number; situacao: "em_avaliacao" | "concluida" })[],
+  ): LinhaRelatorio[] {
+    const avaliado = new Map<string, { grupoId: number; situacao: "em_avaliacao" | "concluida"; notaPitch: number | null }>();
+    const notaOral = new Map<string, number | null>();
+    for (const avaliacao of avaliacoes) {
+      for (const { matricula } of avaliacao.integrantes) {
+        avaliado.set(matricula, { grupoId: avaliacao.grupoId, situacao: avaliacao.situacao, notaPitch: avaliacao.notaPitch ?? null });
+      }
+      for (const rodada of [...avaliacao.rodadasFinalizadas, ...(avaliacao.dupla ? [avaliacao.dupla] : [])]) {
+        notaOral.set(rodada.principal.matricula, rodada.notaDupla ?? null);
+        if (rodada.assistente) notaOral.set(rodada.assistente.matricula, rodada.notaDupla ?? null);
+        if (rodada.voluntario) notaOral.set(rodada.voluntario.matricula, rodada.notaVoluntario ?? null);
+      }
+    }
+    const grupoAtual = new Map(escolhas.filter(({ grupo_id }) => grupos.has(grupo_id))
+      .map(({ matricula, grupo_id }) => [matricula, grupo_id]));
+    return Array.from(alunos, ([matricula, { nome }]): LinhaRelatorio => {
+      const avaliacao = avaliado.get(matricula);
+      const grupoId = avaliacao?.grupoId ?? grupoAtual.get(matricula) ?? null;
+      const notaPitch = avaliacao?.notaPitch ?? null;
+      const notaProjeto = grupoId === null ? null : trabalhos.get(grupoId)?.nota ?? null;
+      const oral = notaOral.get(matricula) ?? null;
+      const lancadas = [notaPitch, notaProjeto, oral].filter((nota) => nota !== null);
+      return {
+        matricula, nome, grupoId,
+        grupo: projetos.find(({ id }) => id === grupoId)?.nome ?? null,
+        situacao: avaliacao?.situacao ?? (grupoId === null ? "sem_grupo" : "nao_avaliado"),
+        notaPitch, notaProjeto, notaOral: oral,
+        total: lancadas.length ? Math.round(lancadas.reduce((soma, nota) => soma + nota, 0) * 100) / 100 : null,
+      };
+    }).sort((a, b) => (a.grupoId ?? 99) - (b.grupoId ?? 99) || a.nome.localeCompare(b.nome, "pt-BR"));
+  }
+
+  // Depois de finalizado, o grupo em que o aluno foi avaliado mostra as notas e as questões.
+  // Usa os integrantes registrados no início da avaliação, mesmo se o aluno trocou de grupo depois.
+  function consultarResultado(matricula: string): ResultadoDoGrupo | null {
+    const grupoId = banco.avaliacoesConcluidas()
+      .find((id) => grupos.has(id) && banco.integrantesDaAvaliacao(id, matriculasValidas).includes(matricula));
+    if (grupoId === undefined) return null;
+    const { notaPitch, trabalho, rodadasFinalizadas } = consultarAvaliacaoAlunos(grupoId);
+    const naDupla = rodadasFinalizadas.find(({ principal, assistente }) =>
+      principal.matricula === matricula || assistente?.matricula === matricula);
+    const chamado = rodadasFinalizadas.find(({ voluntario }) => voluntario?.matricula === matricula);
+    return {
+      grupoId,
+      notaPitch: notaPitch ?? null,
+      minhaNotaOral: naDupla ? naDupla.notaDupla ?? null : chamado?.notaVoluntario ?? null,
+      trabalho: trabalho ?? null,
+      questoes: rodadasFinalizadas.flatMap(({ questao, principal, assistente, voluntario }) => questao ? [{
+        numero: questao.numero,
+        tarefa: questao.tarefa,
+        principal: principal.nome,
+        assistente: assistente?.nome ?? null,
+        voluntario: voluntario?.nome ?? null,
+      }] : []),
     };
   }
 
@@ -158,13 +235,19 @@ export function criarApi(
       .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR") || a.matricula.localeCompare(b.matricula));
     const rodadas = banco.rodadasDaAvaliacao(grupoId).map((rodada) => ({
       id: rodada.id,
+      questao: rodada.questao === null ? null
+        : questoes.get(grupoId)?.find(({ numero }) => numero === rodada.questao) ?? null,
       principal: dadosDoAluno(rodada.principal),
       assistente: rodada.assistente === null ? null : dadosDoAluno(rodada.assistente),
       aberta: rodada.aberta === 1,
       voluntario: rodada.voluntario === null ? null : dadosDoAluno(rodada.voluntario),
+      notaDupla: rodada.nota_dupla,
+      notaVoluntario: rodada.nota_voluntario,
       finalizada: rodada.finalizada === 1,
     }));
     return {
+      notaPitch: banco.notaPitch(grupoId),
+      trabalho: trabalhos.get(grupoId) ?? null,
       integrantes,
       dupla: rodadas.find(({ finalizada }) => !finalizada) ?? null,
       rodadasFinalizadas: rodadas.filter(({ finalizada }) => finalizada),
@@ -293,7 +376,7 @@ export function criarApi(
     if (method === "PUT" && pathname === "/app/professor/dupla") {
       const { grupoId } = await lerCorpo(requisicao);
       if (typeof grupoId !== "number" || !grupos.has(grupoId)) return erro("Grupo inválido.", 400);
-      if (!banco.sortearDupla(grupoId, matriculasValidas)) {
+      if (!banco.sortearDupla(grupoId, matriculasValidas, questoes.get(grupoId)?.length ?? 0)) {
         return erro("É preciso ter uma avaliação em andamento e integrantes disponíveis para o sorteio.", 409);
       }
       return resposta(painel(sessao));
@@ -308,6 +391,40 @@ export function criarApi(
       if (!banco.atualizarAvaliacao(grupoId, acao, matriculasValidas)) {
         return erro("A ação não está disponível para esta rodada. Consulte o estado atual da avaliação.", 409);
       }
+      return resposta(painel(sessao));
+    }
+
+    if (method === "PUT" && pathname === "/app/professor/avaliacao/pitch") {
+      const { grupoId, nota } = await lerCorpo(requisicao);
+      if (typeof grupoId !== "number" || !grupos.has(grupoId)) return erro("Grupo inválido.", 400);
+      if (typeof nota !== "number" || !Number.isFinite(nota) || nota < 0 || nota > NOTA_MAXIMA_PITCH) {
+        return erro("Informe a nota do pitch entre 0 e " + NOTA_MAXIMA_PITCH + ".", 400);
+      }
+      if (!banco.registrarNotaPitch(grupoId, Math.round(nota * 100) / 100)) {
+        return erro("A nota do pitch só pode ser lançada durante a avaliação do grupo.", 409);
+      }
+      return resposta(painel(sessao));
+    }
+
+    if (method === "PUT" && pathname === "/app/professor/avaliacao/nota-oral") {
+      const { grupoId, rodadaId, alvo, nota } = await lerCorpo(requisicao);
+      if (typeof grupoId !== "number" || !grupos.has(grupoId)) return erro("Grupo inválido.", 400);
+      if (typeof rodadaId !== "number" || !Number.isSafeInteger(rodadaId) || (alvo !== "dupla" && alvo !== "voluntario")) {
+        return erro("Informe a rodada e se a nota é da dupla ou do integrante chamado.", 400);
+      }
+      if (typeof nota !== "number" || !Number.isFinite(nota) || nota < 0 || nota > NOTA_MAXIMA_ORAL) {
+        return erro("Informe a nota da prova oral entre 0 e " + NOTA_MAXIMA_ORAL + ".", 400);
+      }
+      if (!banco.registrarNotaRodada(grupoId, rodadaId, alvo, Math.round(nota * 100) / 100)) {
+        return erro("A nota só pode ser lançada para uma rodada do grupo em avaliação.", 409);
+      }
+      return resposta(painel(sessao));
+    }
+
+    if (method === "PUT" && pathname === "/app/professor/avaliacao/reinicio") {
+      const { confirmacao } = await lerCorpo(requisicao);
+      if (confirmacao !== "REINICIAR") return erro("Digite REINICIAR para confirmar o reinício da avaliação.", 400);
+      banco.reiniciarAvaliacao();
       return resposta(painel(sessao));
     }
 
@@ -349,6 +466,9 @@ export function criarApi(
     "/app/professor/alunos": { PUT: escreverPeloSistema },
     "/app/professor/avaliacao": { PUT: escreverPeloSistema },
     "/app/professor/avaliacao/acoes": { PUT: escreverPeloSistema },
+    "/app/professor/avaliacao/reinicio": { PUT: escreverPeloSistema },
+    "/app/professor/avaliacao/pitch": { PUT: escreverPeloSistema },
+    "/app/professor/avaliacao/nota-oral": { PUT: escreverPeloSistema },
     "/app/professor/dupla": { PUT: escreverPeloSistema },
   };
 }

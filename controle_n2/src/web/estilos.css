@@ -214,3 +214,25 @@ code { background: #eaf2ed; padding: .08em .25em; border-radius: .2em; }
   .resumo-professor .resumo-identidade { padding-right: 4.4rem; }
   .menu-professor { padding-top: 1.5rem; }
 }
+
+/* Questão sorteada para a dupla: destaque para ser lida em voz alta ou projetada. */
+.avaliacao-questao dd > p { font-size: 1.15rem; font-weight: 600; margin: .25rem 0; }
+.avaliacao-questao details { margin-top: .4rem; color: var(--suave); font-size: .9rem; }
+.avaliacao-questao summary { cursor: pointer; }
+
+/* Notas do grupo (professor) e resultado da avaliação (aluno). */
+.avaliacao-notas, .resultado-avaliacao { margin-bottom: 1rem; }
+.notas-grupo { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+.notas-grupo h3 { margin-bottom: .4rem; }
+.nota-destaque { margin: .25rem 0 .6rem; }
+.nota-destaque strong { font-size: 1.8rem; color: var(--verde); }
+.tabela-notas { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.tabela-notas th, .tabela-notas td { text-align: left; padding: .35rem .4rem; border-bottom: 1px solid var(--borda); }
+.tabela-notas td:last-child { white-space: nowrap; text-align: right; }
+.observacoes-trabalho { color: var(--suave); font-size: .92rem; }
+.questoes-feitas { padding-left: 1.25rem; }
+.questoes-feitas li { margin-bottom: .7rem; }
+.questoes-feitas p { margin: 0 0 .2rem; font-weight: 600; }
+.questoes-feitas small { color: var(--suave); }
+.nota-oral { max-width: 22rem; margin-bottom: .2rem; }
+.nota-oral input { max-width: 7rem; }

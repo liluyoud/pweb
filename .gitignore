@@ -5,6 +5,7 @@ dist
 .DS_Store
 *.log
 /controle_n2/docs/alunos.md
+/controle_n2/docs/questoes.md
 .env
 .env.*
 !.env.example

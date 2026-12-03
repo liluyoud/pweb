@@ -41,7 +41,7 @@ function ambiente(banco = abrirBanco(":memory:"), alunos = alunosIniciais()) {
     expect(resposta.status).toBe(200);
     return resposta.headers.get("Set-Cookie")!.split(";")[0];
   }
-  function importar(texto: string | Uint8Array, cookie: string, nome = "alunos.md", origem?: string) {
+  function importar(texto: string | Uint8Array<ArrayBuffer>, cookie: string, nome = "alunos.md", origem?: string) {
     const formulario = new FormData();
     formulario.set("arquivo", new File([texto], nome, { type: "text/markdown" }));
     return pedir("/app/professor/alunos", "PUT", formulario, cookie, origem);
@@ -108,7 +108,7 @@ test("arquivos inválidos são rejeitados integralmente, incluindo conflitos, da
   const app = ambiente();
   try {
     const professor = await app.entrar();
-    const casos: [string | Uint8Array, string, number][] = [
+    const casos: [string | Uint8Array<ArrayBuffer>, string, number][] = [
       ["", "alunos.md", 400],
       ["Sem tabela", "alunos.md", 400],
       ["| 003 | CARLA | 05/06/2008 |", "alunos.txt", 400],

@@ -6,4 +6,4 @@
 **/.env.*
 !**/.env.example
 docs/alunos.md
-
+docs/questoes.md

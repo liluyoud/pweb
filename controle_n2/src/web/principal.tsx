@@ -3,10 +3,11 @@ import { createRoot } from "react-dom/client";
 import type { Grupo, Painel, PainelProfessor, PainelSessao, ResultadoImportacaoAlunos } from "../tipos";
 import {
   atualizarAvaliacao, consultarPainel, consultarSessao, entrar, ErroDaApi, escolherGrupo, enviarRepositorio,
-  importarAlunos, iniciarAvaliacao, sair, sortearDupla, sortearGrupo,
+  importarAlunos, iniciarAvaliacao, lancarNotaOral, lancarNotaPitch, reiniciarAvaliacao, sair, sortearDupla, sortearGrupo,
 } from "./api";
 import { Button, Card, Input } from "./componentes/ui";
 import { AmbienteProfessor } from "./professor";
+import { ResultadoDaAvaliacao } from "./resultado";
 
 function descreverErro(erro: unknown) {
   return erro instanceof ErroDaApi ? erro.message : "Não foi possível acessar o sistema. Tente novamente.";
@@ -242,6 +243,10 @@ function PaginaGrupos({ painel, atualizar, encerrar }: {
         </section>
         {erroPainel && <p role="alert" className="mensagem-erro">{erroPainel}</p>}
         <p role="status" className={aviso ? "confirmacao" : "somente-leitor"}>{aviso}</p>
+        {painel.resultado && (
+          <ResultadoDaAvaliacao resultado={painel.resultado}
+            nomeGrupo={painel.grupos.find(({ id }) => id === painel.resultado!.grupoId)?.nome} />
+        )}
         {grupoAtual && (
           <section className="cartao repositorio" aria-labelledby="titulo-repositorio">
             <h2 id="titulo-repositorio">Repositório do meu grupo</h2>
@@ -346,6 +351,13 @@ function PaginaProfessor({ painel, atualizar, encerrar }: {
           aoAtualizarAvaliacao={(grupoId, acao) => void executar(async () => {
             atualizar(await atualizarAvaliacao(grupoId, acao));
             if (acao.tipo === "finalizar-avaliacao") window.location.hash = "professor/grupos";
+          })}
+          aoSalvarPitch={(grupoId, nota) => void executar(async () => atualizar(await lancarNotaPitch(grupoId, nota)))}
+          aoSalvarNotaOral={(grupoId, rodadaId, alvo, nota) =>
+            void executar(async () => atualizar(await lancarNotaOral(grupoId, rodadaId, alvo, nota)))}
+          aoReiniciarAvaliacao={(confirmacao) => void executar(async () => {
+            atualizar(await reiniciarAvaliacao(confirmacao));
+            window.location.hash = "professor/grupos";
           })}
           aoSortearDupla={(grupoId) => void executar(async () => atualizar(await sortearDupla(grupoId)))} />
       </main>
