@@ -9,3 +9,4 @@ dist
 .env
 .env.*
 !.env.example
+/.claude/commands/reavaliar-trabalhos.md
