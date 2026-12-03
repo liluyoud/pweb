@@ -50,6 +50,7 @@ function Acesso({ aoEntrar }: { aoEntrar: (painel: PainelSessao) => void }) {
           <p className="rotulo">Programação Web</p>
           <h1>Escolha o seu grupo da N2</h1>
           <p>Conheça os dez projetos da turma e escolha qual deles você quer desenvolver.</p>
+          <p><a href="./prova-oral">Veja exemplos de questões da prova oral</a></p>
         </section>
         <section className="formulario" aria-labelledby="titulo-acesso">
           <h2 id="titulo-acesso">Acesso ao Controle N2</h2>

@@ -1,4 +1,5 @@
 import entrada from "../web/index.html";
+import provaOral from "../web/prova-oral.html";
 import { LIMITE_ARQUIVO_ALUNOS } from "../tipos";
 import { criarApi } from "./api";
 import { abrirBanco, caminhoBanco } from "./banco";
@@ -37,6 +38,8 @@ const servidor = Bun.serve({
   maxRequestBodySize: LIMITE_ARQUIVO_ALUNOS + 64 * 1024,
   routes: {
     "/": entrada,
+    // Página pública, sem login, com exemplos da prova oral.
+    "/prova-oral": provaOral,
     "/docs": { GET: paginaDocumentacao },
     "/api/openapi.json": { GET: () => Response.json(especificacao) },
     ...rotas,

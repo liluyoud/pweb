@@ -63,6 +63,10 @@ Junto com a dupla, o sistema sorteia uma **questão** do banco do grupo que aind
 
 Em cada rodada, o professor lança a **nota da dupla** (0 a 20), que vale para o principal e o assistente. Quando um integrante é chamado, aparece um campo próprio para a nota dele. As notas podem ser lançadas ou corrigidas, também nas duplas já finalizadas, enquanto o grupo estiver em avaliação. A lista de integrantes mostra a nota de cada pessoa ao lado da matrícula. Depois da finalização, cada aluno vê **somente a própria nota** da prova oral; as notas dos colegas são vistas apenas pelo professor.
 
+### Página pública de exemplos
+
+A página `/prova-oral` (em produção, `https://pweb.computacao.cloud/n2/prova-oral`) abre sem login e mostra aos alunos como funciona a prova oral, oito exemplos de questões com o antes e o depois no código, os critérios de pontuação e dicas de preparação. Os exemplos usam um projeto fictício e não fazem parte do banco de questões. A tela de entrada tem um link para ela.
+
 ### Banco de questões criptografado
 
 As questões ficam em `docs/questoes.md`, que não é versionado. Depois de editá-lo, rode `bun run questoes:cifrar`. O comando gera `docs/questoes-cripto.md`, cifrado com AES-256-GCM usando uma chave derivada da `APP_KEY`. Esse arquivo pode ser enviado ao GitHub: sem a `APP_KEY`, os alunos não conseguem lê-lo. Ao iniciar, o servidor decifra o arquivo; se a `APP_KEY` for diferente da usada na cifragem, ele não inicia e mostra o motivo. Sem o arquivo, as duplas são sorteadas sem questão.
