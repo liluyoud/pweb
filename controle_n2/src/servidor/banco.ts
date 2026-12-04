@@ -166,7 +166,10 @@ export function abrirBanco(caminho: string) {
   const integrantesRegistrados = banco.query<{ matricula: string }, [number]>(
     "SELECT matricula FROM avaliacao_integrantes WHERE grupo_id = ? ORDER BY matricula",
   );
-  const guardarIntegrante = banco.query("INSERT INTO avaliacao_integrantes (grupo_id, matricula) VALUES (?, ?)");
+  const todosIntegrantesRegistrados = banco.query<{ matricula: string }, []>(
+    "SELECT matricula FROM avaliacao_integrantes",
+  );
+  const guardarIntegrante =banco.query("INSERT INTO avaliacao_integrantes (grupo_id, matricula) VALUES (?, ?)");
   const consultaDupla = banco.query<Rodada, [number]>(
     "SELECT * FROM avaliacao_rodadas WHERE grupo_id = ? AND finalizada = 0",
   );
@@ -310,6 +313,31 @@ export function abrirBanco(caminho: string) {
     return false;
   });
 
+  // Alunos do grupo que ainda não constam de nenhuma avaliação (entraram depois do início).
+  function novosIntegrantes(grupo: number, alunos: ReadonlySet<string>) {
+    const registrados = new Set(todosIntegrantesRegistrados.all().map(({ matricula }) => matricula));
+    return membrosValidos(grupo, alunos).filter((matricula) => !registrados.has(matricula));
+  }
+
+  // Integrantes de um grupo concluído que ainda não participaram de nenhuma rodada.
+  function pendentesDaAvaliacao(grupo: number, alunos: ReadonlySet<string>) {
+    const integrantes = [...integrantesDaAvaliacao(grupo, alunos), ...novosIntegrantes(grupo, alunos)];
+    return integrantesDisponiveis(grupo, integrantes);
+  }
+
+  // Volta um grupo concluído para "em avaliação" para avaliar quem ficou de fora.
+  // Rodadas e notas já lançadas são mantidas; um grupo apenas sorteado é descartado.
+  const reabrirAvaliacao = banco.transaction((id: number, alunos: ReadonlySet<string>) => {
+    const atual = consultaAvaliacaoAtual.get();
+    if (atual?.estado === "em_avaliacao") return false;
+    if (!avaliacoesConcluidas.all().some(({ grupo_id }) => grupo_id === id)) return false;
+    if (pendentesDaAvaliacao(id, alunos).length === 0) return false;
+    for (const matricula of novosIntegrantes(id, alunos)) guardarIntegrante.run(id, matricula);
+    if (atual) removerSorteioVazio.run(atual.grupoId);
+    gravarInicio.run(id);
+    return true;
+  });
+
   // Apaga sorteio, avaliações e rodadas. Grupos, links e auditoria são mantidos.
   const reiniciarAvaliacao = banco.transaction(() => {
     banco.exec(`
@@ -407,6 +435,8 @@ export function abrirBanco(caminho: string) {
     sortearDupla: sortearDupla.immediate,
     atualizarAvaliacao: atualizarAvaliacao.immediate,
     reiniciarAvaliacao: reiniciarAvaliacao.immediate,
+    pendentesDaAvaliacao,
+    reabrirAvaliacao: reabrirAvaliacao.immediate,
     salvarRepositorio: salvarRepositorio.immediate,
     escolher: escolher.immediate,
     iniciarGrupos: iniciarGrupos.immediate,

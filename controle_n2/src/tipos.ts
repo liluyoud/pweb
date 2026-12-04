@@ -98,7 +98,8 @@ export type PainelProfessor = {
   grupos: Grupo[];
   avaliacaoAtual: AvaliacaoGrupo | null;
   avaliacaoAlunos: AvaliacaoAlunos | null;
-  avaliacoesConcluidas: (AvaliacaoAlunos & { grupoId: number })[];
+  // pendentes: integrantes que ainda não participaram de nenhuma rodada (podem ser avaliados ao reabrir).
+  avaliacoesConcluidas: (AvaliacaoAlunos & { grupoId: number; pendentes?: AlunoDaAvaliacao[] })[];
   alunosSemGrupo: { matricula: string; nome: string }[];
   auditoria: (EventoAuditoria & { nome: string | null })[];
 };

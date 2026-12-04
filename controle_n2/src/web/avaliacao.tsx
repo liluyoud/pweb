@@ -1,5 +1,5 @@
 import { type SubmitEvent } from "react";
-import { NOTA_MAXIMA_ORAL, NOTA_MAXIMA_PITCH, type AcaoAvaliacao, type AvaliacaoAlunos, type Grupo, type RodadaAvaliacao } from "../tipos";
+import { NOTA_MAXIMA_ORAL, NOTA_MAXIMA_PITCH, type AcaoAvaliacao, type AlunoDaAvaliacao, type AvaliacaoAlunos, type Grupo, type RodadaAvaliacao } from "../tipos";
 import { Button, Input } from "./componentes/ui";
 import { formatarNota, NotaDoTrabalho } from "./resultado";
 
@@ -116,6 +116,7 @@ function NotasDoGrupo({ avaliacao, finalizada, ocupado, aoSalvarPitch }: {
 
 export function PaginaAvaliacao({
   grupo, avaliacao, ocupado, aoSortear, aoAtualizar, aoSalvarPitch, aoSalvarNotaOral, finalizada = false,
+  pendentes = [], bloqueioReabertura = false, aoReabrir,
 }: {
   grupo: Grupo;
   avaliacao: AvaliacaoAlunos;
@@ -125,6 +126,10 @@ export function PaginaAvaliacao({
   aoSalvarPitch?: (nota: number) => void;
   aoSalvarNotaOral?: SalvarNotaOral;
   finalizada?: boolean;
+  // Integrantes que ainda não participaram; com aoReabrir, o grupo finalizado pode ser reaberto.
+  pendentes?: AlunoDaAvaliacao[];
+  bloqueioReabertura?: boolean;
+  aoReabrir?: () => void;
 }) {
   const salvarNota = finalizada ? undefined : aoSalvarNotaOral;
   // Nota individual de cada integrante, vinda da rodada em que participou.
@@ -154,6 +159,18 @@ export function PaginaAvaliacao({
         <h1>Avaliação do grupo</h1>
         <p>Grupo {String(grupo.id).padStart(2, "0")} · {grupo.nome} · {grupo.titulo}</p>
         {finalizada && <p className="confirmacao" role="status"><span aria-hidden="true">✓</span> Avaliação finalizada</p>}
+        {finalizada && aoReabrir && pendentes.length > 0 && (
+          <div className="acoes-avaliacao">
+            <p id="pendentes-reabertura">
+              Ainda não avaliados: {pendentes.map(({ nome }) => nome).join(", ")}.
+              {bloqueioReabertura && " Finalize a avaliação em andamento para reabrir."}
+            </p>
+            <Button type="button" variant="outline" disabled={ocupado || bloqueioReabertura}
+              aria-describedby="pendentes-reabertura" onClick={aoReabrir}>
+              Reabrir avaliação
+            </Button>
+          </div>
+        )}
       </div>
       <NotasDoGrupo avaliacao={avaliacao} finalizada={finalizada} ocupado={ocupado} aoSalvarPitch={aoSalvarPitch} />
       <div className="avaliacao-layout">

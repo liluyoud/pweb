@@ -451,6 +451,57 @@ test("reiniciar a avaliação apaga sorteio, rodadas e conclusões, mantendo gru
   }
 });
 
+test("reabrir um grupo finalizado permite avaliar quem não participou, mantendo as rodadas", () => {
+  const banco = abrirBanco(":memory:");
+  const alunos = new Set(["001", "002", "003", "004", "005"]);
+  const grupos = new Set([1, 2]);
+  try {
+    for (const matricula of ["001", "002", "003"]) banco.escolher(matricula, 1, 10);
+    banco.escolher("004", 2, 10);
+    banco.salvarRepositorio("001", 1, "https://github.com/turma/um");
+    banco.salvarRepositorio("004", 2, "https://github.com/turma/dois");
+    expect(banco.reabrirAvaliacao(1, alunos)).toBe(false);
+
+    while (banco.avaliacaoAtual()?.grupoId !== 1) {
+      banco.reiniciarAvaliacao();
+      banco.sortearGrupo(grupos, alunos);
+    }
+    expect(banco.iniciarAvaliacao(1, alunos)).toBe(true);
+    expect(banco.sortearDupla(1, alunos)).toBe(true);
+    const rodada = banco.duplaDaAvaliacao(1)!;
+    banco.registrarNotaRodada(1, rodada.id, "dupla", 15);
+    expect(banco.atualizarAvaliacao(1, { tipo: "finalizar-avaliacao", rodadaId: rodada.id }, alunos)).toBe(true);
+    expect(banco.pendentesDaAvaliacao(1, alunos)).toHaveLength(1);
+
+    // Aluno que entrou no grupo depois do início também fica pendente.
+    banco.escolher("005", 1, 10);
+    expect(banco.pendentesDaAvaliacao(1, alunos)).toHaveLength(2);
+
+    // Com outro grupo em avaliação, não reabre.
+    expect(banco.sortearGrupo(grupos, alunos)).toBe(true);
+    expect(banco.iniciarAvaliacao(2, alunos)).toBe(true);
+    expect(banco.reabrirAvaliacao(1, alunos)).toBe(false);
+    expect(banco.sortearDupla(2, alunos)).toBe(true);
+    const rodadaDois = banco.duplaDaAvaliacao(2)!.id;
+    expect(banco.atualizarAvaliacao(2, { tipo: "finalizar-avaliacao", rodadaId: rodadaDois }, alunos)).toBe(true);
+
+    expect(banco.reabrirAvaliacao(1, alunos)).toBe(true);
+    expect(banco.avaliacaoAtual()).toEqual({ grupoId: 1, estado: "em_avaliacao" });
+    expect(banco.integrantesDaAvaliacao(1, alunos)).toContain("005");
+    expect(banco.rodadasDaAvaliacao(1)[0]).toMatchObject({ id: rodada.id, nota_dupla: 15, finalizada: 1 });
+    expect(banco.sortearDupla(1, alunos)).toBe(true);
+    const nova = banco.duplaDaAvaliacao(1)!;
+    expect([rodada.principal, rodada.assistente]).not.toContain(nova.principal);
+    expect([rodada.principal, rodada.assistente]).not.toContain(nova.assistente);
+    expect(nova.assistente).not.toBeNull();
+    expect(banco.atualizarAvaliacao(1, { tipo: "finalizar-avaliacao", rodadaId: nova.id }, alunos)).toBe(true);
+    expect(banco.pendentesDaAvaliacao(1, alunos)).toEqual([]);
+    expect(banco.reabrirAvaliacao(1, alunos)).toBe(false);
+  } finally {
+    banco.fechar();
+  }
+});
+
 test("as questões são cifradas com a APP_KEY, lidas por grupo e sorteadas sem repetir", async () => {
   const { cifrarQuestoes, decifrarQuestoes, lerQuestoes } = await import("./questoes");
   const chave = "a".repeat(64);

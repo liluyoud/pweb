@@ -43,6 +43,8 @@ export const lancarNotaPitch = (grupoId: number, nota: number) =>
   pedir<PainelProfessor>("/app/professor/avaliacao/pitch", "PUT", { grupoId, nota });
 export const lancarNotaOral = (grupoId: number, rodadaId: number, alvo: "dupla" | "voluntario", nota: number) =>
   pedir<PainelProfessor>("/app/professor/avaliacao/nota-oral", "PUT", { grupoId, rodadaId, alvo, nota });
+export const reabrirAvaliacao = (grupoId: number) =>
+  pedir<PainelProfessor>("/app/professor/avaliacao/reabertura", "PUT", { grupoId });
 export const reiniciarAvaliacao = (confirmacao: string) =>
   pedir<PainelProfessor>("/app/professor/avaliacao/reinicio", "PUT", { confirmacao });
 

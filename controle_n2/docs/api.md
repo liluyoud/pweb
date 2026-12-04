@@ -30,6 +30,7 @@ Esse é o formato dos erros da API. O status HTTP informa a categoria; a mensage
 | `PUT` | `/app/professor/avaliacao/acoes` | Professor | `grupoId`, `tipo`, `rodadaId`, eventualmente `matricula` | Painel após ação na avaliação |
 | `PUT` | `/app/professor/avaliacao/pitch` | Professor | `grupoId`, `nota` (0 a 12) | Painel com `avaliacaoAlunos.notaPitch` |
 | `PUT` | `/app/professor/avaliacao/nota-oral` | Professor | `grupoId`, `rodadaId`, `alvo` (`dupla` ou `voluntario`), `nota` (0 a 20) | Painel com `notaDupla` ou `notaVoluntario` na rodada |
+| `PUT` | `/app/professor/avaliacao/reabertura` | Professor | `grupoId` | Painel com o grupo finalizado novamente em avaliação |
 | `PUT` | `/app/professor/avaliacao/reinicio` | Professor | `confirmacao: "REINICIAR"` | Painel sem sorteio, avaliações ou rodadas |
 | `GET` | `/docs` | Público | — | Página HTML do Scalar |
 | `GET` | `/api/openapi.json` | Público | — | Especificação OpenAPI |
@@ -254,6 +255,10 @@ Esses exemplos alteram a sessão e a inscrição do aluno fictício. Recarregue 
 O servidor limita o corpo das requisições a 4096 bytes. Tamanhos maiores podem ser recusados pelo próprio Bun antes da execução da rota. Erros inesperados usam mensagem genérica na resposta; o detalhe deve ser investigado no ambiente local.
 
 Continue no [banco de dados](banco-de-dados.md), na [arquitetura](../arquitetura.md) e no [guia compartilhado de APIs](../../docs/api.md).
+
+## Reabertura da avaliação
+
+`PUT /app/professor/avaliacao/reabertura` recebe `{ "grupoId": 3 }` e volta um grupo finalizado para `em_avaliacao`, para avaliar integrantes que ainda não participaram de nenhuma rodada (por exemplo, quem faltou). Rodadas, questões e notas já lançadas são mantidas. Alunos que entraram no grupo depois do início e não constam de outra avaliação passam a integrar a avaliação. Em `avaliacoesConcluidas`, o campo `pendentes` lista quem ainda pode ser avaliado. Responde `409` se o grupo não estiver finalizado, se não houver pendentes ou se outro grupo estiver em avaliação; um grupo apenas sorteado é descartado.
 
 ## Reinício da avaliação
 

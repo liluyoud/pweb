@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import type { Grupo, Painel, PainelProfessor, PainelSessao, ResultadoImportacaoAlunos } from "../tipos";
 import {
   atualizarAvaliacao, consultarPainel, consultarSessao, entrar, ErroDaApi, escolherGrupo, enviarRepositorio,
-  importarAlunos, iniciarAvaliacao, lancarNotaOral, lancarNotaPitch, reiniciarAvaliacao, sair, sortearDupla, sortearGrupo,
+  importarAlunos, iniciarAvaliacao, lancarNotaOral, lancarNotaPitch, reabrirAvaliacao, reiniciarAvaliacao, sair, sortearDupla, sortearGrupo,
 } from "./api";
 import { Button, Card, Input } from "./componentes/ui";
 import { AmbienteProfessor } from "./professor";
@@ -356,6 +356,10 @@ function PaginaProfessor({ painel, atualizar, encerrar }: {
           aoSalvarPitch={(grupoId, nota) => void executar(async () => atualizar(await lancarNotaPitch(grupoId, nota)))}
           aoSalvarNotaOral={(grupoId, rodadaId, alvo, nota) =>
             void executar(async () => atualizar(await lancarNotaOral(grupoId, rodadaId, alvo, nota)))}
+          aoReabrirAvaliacao={(grupoId) => void executar(async () => {
+            atualizar(await reabrirAvaliacao(grupoId));
+            window.location.hash = "professor/avaliacao/" + grupoId;
+          })}
           aoReiniciarAvaliacao={(confirmacao) => void executar(async () => {
             atualizar(await reiniciarAvaliacao(confirmacao));
             window.location.hash = "professor/grupos";

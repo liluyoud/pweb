@@ -12,6 +12,8 @@ const nomesDasAcoes: Record<EventoAuditoria["acao"], string> = {
   alteracao_repositorio: "Alteração do link",
 };
 const formatoData = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "medium" });
+const textoPendentes = (total: number) =>
+  total === 1 ? "1 integrante ainda não avaliado." : total + " integrantes ainda não avaliados.";
 const numeroGrupo = (id: number) => String(id).padStart(2, "0");
 const paginas = [
   { id: "grupos", nome: "Grupos e repositórios" },
@@ -75,7 +77,7 @@ function ReiniciarAvaliacao({ painel, ocupado, aoReiniciar }: {
   );
 }
 
-export function AmbienteProfessor({ painel, ocupado, atualizar, aoSortear, aoIniciar, aoSortearDupla, aoAtualizarAvaliacao, aoImportarAlunos, aoReiniciarAvaliacao, aoSalvarPitch, aoSalvarNotaOral, resultadoImportacao }: {
+export function AmbienteProfessor({ painel, ocupado, atualizar, aoSortear, aoIniciar, aoSortearDupla, aoAtualizarAvaliacao, aoImportarAlunos, aoReiniciarAvaliacao, aoReabrirAvaliacao, aoSalvarPitch, aoSalvarNotaOral, resultadoImportacao }: {
   painel: PainelProfessor;
   ocupado: boolean;
   atualizar: () => void;
@@ -85,6 +87,7 @@ export function AmbienteProfessor({ painel, ocupado, atualizar, aoSortear, aoIni
   aoAtualizarAvaliacao: (grupoId: number, acao: AcaoAvaliacao) => void;
   aoImportarAlunos: (arquivo: File) => void;
   aoReiniciarAvaliacao?: (confirmacao: string) => void;
+  aoReabrirAvaliacao?: (grupoId: number) => void;
   aoSalvarPitch?: (grupoId: number, nota: number) => void;
   aoSalvarNotaOral?: (grupoId: number, rodadaId: number, alvo: "dupla" | "voluntario", nota: number) => void;
   resultadoImportacao?: ResultadoImportacaoAlunos | null;
@@ -106,9 +109,21 @@ export function AmbienteProfessor({ painel, ocupado, atualizar, aoSortear, aoIni
   const grupoDaAvaliacao = painel.grupos.find(({ id }) => id === grupoId);
   const concluida = grupoId === undefined ? undefined : concluidas.get(grupoId);
   const dadosAvaliacao = concluida ?? (avaliacao?.grupoId === grupoId ? painel.avaliacaoAlunos : null);
+  const emAndamento = avaliacao?.estado === "em_avaliacao";
+  // Reabre um grupo finalizado para avaliar quem ainda não participou de nenhuma rodada.
+  const reabrir = (id: number) => {
+    const pendentes = concluidas.get(id)?.pendentes ?? [];
+    if (ocupado || emAndamento || pendentes.length === 0 || !aoReabrirAvaliacao) return;
+    const nomes = pendentes.map(({ nome }) => nome).join(", ");
+    if (window.confirm("Reabrir a avaliação para avaliar " + nomes + "? As notas já lançadas serão mantidas.")) {
+      aoReabrirAvaliacao(id);
+    }
+  };
   if (pagina === "avaliacao" && grupoDaAvaliacao && dadosAvaliacao) {
     return <PaginaAvaliacao grupo={grupoDaAvaliacao} avaliacao={dadosAvaliacao} finalizada={!!concluida}
       ocupado={ocupado} aoSortear={() => aoSortearDupla(grupoDaAvaliacao.id)}
+      pendentes={concluida?.pendentes} bloqueioReabertura={emAndamento}
+      aoReabrir={concluida && aoReabrirAvaliacao ? () => reabrir(grupoDaAvaliacao.id) : undefined}
       aoAtualizar={(acao) => aoAtualizarAvaliacao(grupoDaAvaliacao.id, acao)}
       aoSalvarPitch={aoSalvarPitch && ((nota) => aoSalvarPitch(grupoDaAvaliacao.id, nota))}
       aoSalvarNotaOral={aoSalvarNotaOral
@@ -173,6 +188,18 @@ export function AmbienteProfessor({ painel, ocupado, atualizar, aoSortear, aoIni
                 <div className="acoes-avaliacao">
                   <strong className="grupo-finalizado-status"><span aria-hidden="true">✓</span> Grupo finalizado</strong>
                   <a href={"#professor/avaliacao/" + grupo.id}>Visualizar avaliação</a>
+                  {!!concluidas.get(grupo.id)?.pendentes?.length && aoReabrirAvaliacao && (
+                    <>
+                      <p id={"pendentes-" + grupo.id}>
+                        {textoPendentes(concluidas.get(grupo.id)!.pendentes!.length)}
+                        {emAndamento && " Finalize a avaliação em andamento para reabrir."}
+                      </p>
+                      <Button type="button" variant="outline" disabled={ocupado || emAndamento}
+                        aria-describedby={"pendentes-" + grupo.id} onClick={() => reabrir(grupo.id)}>
+                        Reabrir avaliação
+                      </Button>
+                    </>
+                  )}
                 </div>
               )}
               {avaliacao?.grupoId === grupo.id && (

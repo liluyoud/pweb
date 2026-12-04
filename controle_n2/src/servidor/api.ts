@@ -131,7 +131,12 @@ export function criarApi(
         : null;
       const avaliacoesConcluidas = banco.avaliacoesConcluidas()
         .filter((grupoId) => grupos.has(grupoId))
-        .map((grupoId) => ({ grupoId, ...consultarAvaliacaoAlunos(grupoId) }));
+        .map((grupoId) => ({
+          grupoId,
+          ...consultarAvaliacaoAlunos(grupoId),
+          pendentes: banco.pendentesDaAvaliacao(grupoId, matriculasValidas).map(dadosDoAluno)
+            .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
+        }));
       const avaliacoesDoRelatorio: Parameters<typeof montarRelatorio>[1] =
         avaliacoesConcluidas.map((dados) => ({ ...dados, situacao: "concluida" }));
       if (avaliacaoAlunos && avaliacaoAtual) {
@@ -226,10 +231,11 @@ export function criarApi(
     };
   }
 
+  function dadosDoAluno(matricula: string) {
+    return { matricula, nome: alunos.get(matricula)?.nome ?? matricula };
+  }
+
   function consultarAvaliacaoAlunos(grupoId: number): AvaliacaoAlunos {
-    const dadosDoAluno = (matricula: string) => ({
-      matricula, nome: alunos.get(matricula)?.nome ?? matricula,
-    });
     const integrantes = banco.integrantesDaAvaliacao(grupoId, matriculasValidas)
       .map(dadosDoAluno)
       .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR") || a.matricula.localeCompare(b.matricula));
@@ -421,6 +427,15 @@ export function criarApi(
       return resposta(painel(sessao));
     }
 
+    if (method === "PUT" && pathname === "/app/professor/avaliacao/reabertura") {
+      const { grupoId } = await lerCorpo(requisicao);
+      if (typeof grupoId !== "number" || !grupos.has(grupoId)) return erro("Grupo inválido.", 400);
+      if (!banco.reabrirAvaliacao(grupoId, matriculasValidas)) {
+        return erro("Só é possível reabrir um grupo finalizado com integrantes ainda não avaliados, sem outra avaliação em andamento.", 409);
+      }
+      return resposta(painel(sessao));
+    }
+
     if (method === "PUT" && pathname === "/app/professor/avaliacao/reinicio") {
       const { confirmacao } = await lerCorpo(requisicao);
       if (confirmacao !== "REINICIAR") return erro("Digite REINICIAR para confirmar o reinício da avaliação.", 400);
@@ -467,6 +482,7 @@ export function criarApi(
     "/app/professor/avaliacao": { PUT: escreverPeloSistema },
     "/app/professor/avaliacao/acoes": { PUT: escreverPeloSistema },
     "/app/professor/avaliacao/reinicio": { PUT: escreverPeloSistema },
+    "/app/professor/avaliacao/reabertura": { PUT: escreverPeloSistema },
     "/app/professor/avaliacao/pitch": { PUT: escreverPeloSistema },
     "/app/professor/avaliacao/nota-oral": { PUT: escreverPeloSistema },
     "/app/professor/dupla": { PUT: escreverPeloSistema },
